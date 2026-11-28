@@ -34,6 +34,10 @@ export const mapDataSchema = z.object({
         })
         .nullable(),
       estimatedArrival: z.string().nullable().optional(),
+      route: z
+        .array(z.tuple([z.number(), z.number()]))
+        .nullable()
+        .optional(),
     }),
   ),
   locationsWithoutCoordinates: z.array(
@@ -54,6 +58,31 @@ export interface MapPoint {
   /** For positions: how fresh the report is. */
   freshness?: "fresh" | "aging" | "stale";
   transportId: string;
+}
+
+/**
+ * Route lines as GeoJSON, one per transport that has a current estimate. A line is the driving
+ * route behind that estimate (from the position it was based on to the final stop), not a track of
+ * where the truck has been.
+ */
+export function routeFeatures(data: MapData): {
+  type: "FeatureCollection";
+  features: {
+    type: "Feature";
+    properties: { transportId: string; reference: string };
+    geometry: { type: "LineString"; coordinates: [number, number][] };
+  }[];
+} {
+  const features = [];
+  for (const transport of data.transports) {
+    if (!transport.route || transport.route.length < 2) continue;
+    features.push({
+      type: "Feature" as const,
+      properties: { transportId: transport.id, reference: transport.reference },
+      geometry: { type: "LineString" as const, coordinates: transport.route },
+    });
+  }
+  return { type: "FeatureCollection", features };
 }
 
 /**

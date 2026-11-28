@@ -4,6 +4,7 @@ import {
   doublePrecision,
   foreignKey,
   integer,
+  jsonb,
   pgTable,
   text,
   timestamp,
@@ -36,6 +37,8 @@ export const etaEstimate = pgTable(
     /** basedOnRecordedAt plus durationS: when the truck arrives if it keeps driving. */
     etaAt: timestamp("eta_at", { withTimezone: true, mode: "date" }).notNull(),
     provider: text("provider").notNull(),
+    /** The driving route from the position to the destination as [longitude, latitude] pairs, thinned for display. */
+    routeGeometry: jsonb("route_geometry").$type<[number, number][]>(),
   },
   (t) => [
     foreignKey({

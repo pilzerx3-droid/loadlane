@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { describeAge, FRESHNESS_LABELS } from "@loadlane/shared";
-import { mapPoints, type MapData } from "./map-data";
+import { mapPoints, routeFeatures, type MapData } from "./map-data";
 
 const data: MapData = {
   generatedAt: "2030-12-01T12:00:00.000Z",
@@ -78,5 +78,37 @@ describe("mapPoints", () => {
   it("makes no position for a transport that has not reported one", () => {
     const points = mapPoints(data, describeAge, (freshness) => FRESHNESS_LABELS[freshness]);
     expect(points.some((point) => point.transportId === "t2")).toBe(false);
+  });
+});
+
+describe("routeFeatures", () => {
+  it("draws a line only for a transport with a current route", () => {
+    const withRoute: MapData = {
+      ...data,
+      transports: data.transports.map((transport) =>
+        transport.id === "t1"
+          ? {
+              ...transport,
+              route: [
+                [-97.1, 31.5],
+                [-95.37, 29.76],
+              ],
+            }
+          : transport,
+      ),
+    };
+    const lines = routeFeatures(withRoute);
+    expect(lines.features).toHaveLength(1);
+    expect(lines.features[0]?.properties.reference).toBe("LL-000001");
+    expect(lines.features[0]?.geometry.coordinates).toHaveLength(2);
+  });
+
+  it("draws nothing without a route, and ignores a single point", () => {
+    expect(routeFeatures(data).features).toHaveLength(0);
+    const single: MapData = {
+      ...data,
+      transports: data.transports.map((transport) => ({ ...transport, route: [[-97.1, 31.5]] })),
+    };
+    expect(routeFeatures(single).features).toHaveLength(0);
   });
 });

@@ -56,6 +56,12 @@ const mapSchema = z.object({
         })
         .nullable(),
       estimatedArrival: z.iso.datetime().nullable(),
+      route: z
+        .array(z.tuple([z.number(), z.number()]))
+        .nullable()
+        .describe(
+          "Driving route behind the estimate as [longitude, latitude] pairs, only while the estimate is current",
+        ),
     }),
   ),
   locationsWithoutCoordinates: z.array(

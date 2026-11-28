@@ -169,6 +169,13 @@
       "when": 1795871590059,
       "tag": "0023_webhook_quote_spot_events",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1795896924611,
+      "tag": "0024_eta_route_geometry",
+      "breakpoints": true
     }
   ]
 }

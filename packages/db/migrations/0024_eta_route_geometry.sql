@@ -1,0 +1,1 @@
+ALTER TABLE "eta_estimate" ADD COLUMN "route_geometry" jsonb;

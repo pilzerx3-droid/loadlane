@@ -61,6 +61,11 @@ export interface MapTransport {
   } | null;
   /** From a routing provider, only while current. Driving time only: no traffic or breaks. */
   estimatedArrival: string | null;
+  /**
+   * The driving route behind the estimate, [longitude, latitude] pairs, only while the estimate is
+   * current. It starts at the position the estimate was based on, not at the truck's position now.
+   */
+  route: [number, number][] | null;
 }
 
 export interface MapData {
@@ -188,7 +193,7 @@ export class MapsService {
         `SELECT t.id, t.number, t.status, t.customer_reference,
                 lp.latitude AS lp_latitude, lp.longitude AS lp_longitude, lp.recorded_at AS lp_recorded_at,
                 lp.low_quality AS lp_low_quality,
-                e.eta_at, e.computed_at AS eta_computed_at
+                e.eta_at, e.computed_at AS eta_computed_at, e.route_geometry
          FROM transport t
          LEFT JOIN last_position lp ON lp.transport_id = t.id AND lp.organization_id = t.organization_id
          LEFT JOIN eta_estimate e ON e.transport_id = t.id AND e.organization_id = t.organization_id
@@ -240,6 +245,9 @@ export class MapsService {
         generatedAt: now.toISOString(),
         transports: transports.rows.map((row) => {
           const recordedAt = row["lp_recorded_at"] as Date | null;
+          const estimateIsCurrent =
+            row["eta_at"] !== null && etaIsCurrent(row["eta_computed_at"] as Date, now);
+          const geometry = row["route_geometry"] as [number, number][] | null;
           return {
             id: row["id"] as string,
             reference: transportReference(row["number"]),
@@ -256,10 +264,8 @@ export class MapsService {
                   lowQuality: row["lp_low_quality"] === true,
                 }
               : null,
-            estimatedArrival:
-              row["eta_at"] && etaIsCurrent(row["eta_computed_at"] as Date, now)
-                ? (row["eta_at"] as Date).toISOString()
-                : null,
+            estimatedArrival: estimateIsCurrent ? (row["eta_at"] as Date).toISOString() : null,
+            route: estimateIsCurrent && geometry && geometry.length >= 2 ? geometry : null,
           };
         }),
         locationsWithoutCoordinates: [...missing.values()],

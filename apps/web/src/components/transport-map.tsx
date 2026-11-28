@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { describeAge, FRESHNESS_LABELS } from "@loadlane/shared";
 import { Card } from "@loadlane/ui";
-import { mapPoints, type MapData, type MapPoint } from "../lib/map-data";
+import { mapPoints, routeFeatures, type MapData, type MapPoint } from "../lib/map-data";
 
 const COLORS: Record<MapPoint["kind"], string> = {
   pickup: "#2563eb",
@@ -88,6 +88,20 @@ export function TransportMap({ data, styleUrl }: { data: MapData; styleUrl: stri
           bounds.extend([point.longitude, point.latitude]);
         }
         map.fitBounds(bounds, { padding: 60, maxZoom: 11, duration: 0 });
+        // The route behind each current estimate: from the position it was based on to the final stop.
+        const routes = routeFeatures(data);
+        if (routes.features.length > 0) {
+          map.on("load", () => {
+            map.addSource("estimate-routes", { type: "geojson", data: routes });
+            map.addLayer({
+              id: "estimate-routes",
+              type: "line",
+              source: "estimate-routes",
+              layout: { "line-cap": "round", "line-join": "round" },
+              paint: { "line-color": "#0b5cad", "line-width": 3, "line-dasharray": [2, 1.5] },
+            });
+          });
+        }
         removeMap = () => map.remove();
       })
       .catch(() => setFailed(true));
@@ -125,8 +139,9 @@ export function TransportMap({ data, styleUrl }: { data: MapData; styleUrl: stri
       ) : null}
       <p className="text-xs text-muted-foreground">
         Squares are planned stops (blue pickup, violet delivery). Round markers are the last
-        position a driver reported: green is live, amber is not recent, grey is outdated. Map data ©
-        OpenStreetMap contributors.
+        position a driver reported: green is live, amber is not recent, grey is outdated. A dashed
+        line is the driving route behind an arrival estimate, from the position it was based on to
+        the last stop; it is not where the truck has been. Map data © OpenStreetMap contributors.
       </p>
     </div>
   );

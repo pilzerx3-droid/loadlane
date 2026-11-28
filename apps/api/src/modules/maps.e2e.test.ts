@@ -227,6 +227,8 @@ describe("map data", () => {
     expect(reported).toMatchObject({ latitude: 31.5, longitude: -97.1, freshness: "stale" });
     expect(Number(reported["ageMs"])).toBeGreaterThan(2 * 3_600_000 - 60_000);
     expect(byId.get(without["id"])?.["lastPosition"]).toBeNull();
+    // No routing provider answered, so there is no estimate and no route line: nothing is drawn.
+    expect(byId.get(withPosition["id"])?.["route"]).toBeNull();
   });
 
   it("leaves out finished transports and other organizations, and needs transport:read", async () => {

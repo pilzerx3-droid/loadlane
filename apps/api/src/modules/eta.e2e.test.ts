@@ -135,6 +135,29 @@ describe("estimated arrival from a reported position", () => {
     });
   });
 
+  it("stores the route behind the estimate and gives it to the map only while the estimate is current", async () => {
+    routing.result = {
+      distanceMeters: 160_934,
+      durationSeconds: 5_400,
+      geometry: [
+        [-96.8, 32.78],
+        [-96.0, 31.2],
+        [-95.37, 29.76],
+      ],
+    };
+    const s = await scenario(api);
+    expect((await s.report()).ok).toBe(true);
+    await until(s.eta, (view) => view["estimate"] !== null);
+    const map = await body(await api.call("/v1/map/transports", s.as));
+    const item = (map["transports"] as Json[]).find((t) => t["id"] === s.transportId);
+    expect(item?.["route"]).toEqual([
+      [-96.8, 32.78],
+      [-96.0, 31.2],
+      [-95.37, 29.76],
+    ]);
+    expect(item?.["estimatedArrival"]).toEqual(expect.any(String));
+  });
+
   it("is refreshed at most once per interval and never blocks or fails the position", async () => {
     routing.calls.length = 0;
     const s = await scenario(api);

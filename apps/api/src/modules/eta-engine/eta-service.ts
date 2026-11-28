@@ -46,6 +46,38 @@ const EN_ROUTE = ["assigned", "confirmed", "loading", "in_transit"];
 
 const METERS_PER_MILE = 1609.344;
 
+/** Most points kept per stored route: enough to draw a smooth line, small enough to send often. */
+export const MAX_ROUTE_POINTS = 300;
+
+/**
+ * Keeps at most `max` points of a route, always including the first and the last, evenly spaced by
+ * index. Anything that is not a pair of finite numbers is dropped, so the stored line is always valid.
+ */
+export function thinRoute(
+  points: readonly (readonly number[])[],
+  max: number = MAX_ROUTE_POINTS,
+): [number, number][] {
+  const pairs: [number, number][] = [];
+  for (const point of points) {
+    const [longitude, latitude] = point;
+    if (
+      longitude !== undefined &&
+      latitude !== undefined &&
+      Number.isFinite(longitude) &&
+      Number.isFinite(latitude)
+    ) {
+      pairs.push([longitude, latitude]);
+    }
+  }
+  if (pairs.length <= max || max < 2) return pairs.length <= max ? pairs : pairs.slice(0, max);
+  const result: [number, number][] = [];
+  for (let i = 0; i < max; i += 1) {
+    const index = Math.round((i * (pairs.length - 1)) / (max - 1));
+    result.push(pairs[index] as [number, number]);
+  }
+  return result;
+}
+
 /** How often an estimate may be refreshed per transport, to stay inside the routing provider's free quota. */
 export const DEFAULT_ETA_REFRESH_MS = 10 * 60_000;
 
@@ -116,13 +148,14 @@ export class EtaService {
     const etaAt = new Date(recordedAt.getTime() + durationS * 1000);
     await withTenant(this.pool, { organizationId }, async ({ client }) => {
       await client.query(
-        `INSERT INTO eta_estimate (organization_id, transport_id, computed_at, based_on_recorded_at, from_latitude, from_longitude, distance_m, duration_s, eta_at, provider)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'openrouteservice')
+        `INSERT INTO eta_estimate (organization_id, transport_id, computed_at, based_on_recorded_at, from_latitude, from_longitude, distance_m, duration_s, eta_at, provider, route_geometry)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'openrouteservice', $10::jsonb)
          ON CONFLICT (transport_id) DO UPDATE SET
            computed_at = EXCLUDED.computed_at, based_on_recorded_at = EXCLUDED.based_on_recorded_at,
            from_latitude = EXCLUDED.from_latitude, from_longitude = EXCLUDED.from_longitude,
            distance_m = EXCLUDED.distance_m, duration_s = EXCLUDED.duration_s,
-           eta_at = EXCLUDED.eta_at, provider = EXCLUDED.provider`,
+           eta_at = EXCLUDED.eta_at, provider = EXCLUDED.provider,
+           route_geometry = EXCLUDED.route_geometry`,
         [
           organizationId,
           transportId,
@@ -133,6 +166,7 @@ export class EtaService {
           distanceM,
           durationS,
           etaAt,
+          JSON.stringify(thinRoute(route.geometry)),
         ],
       );
     });
