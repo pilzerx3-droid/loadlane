@@ -34,3 +34,8 @@ Rules that follow from the non-negotiables:
 ## Update 2026-11-28: new host
 
 The old host api.openrouteservice.org answers HTTP 410 since 2026-11-24. The adapters now use https://api.heigit.org (geocoding at /pelias/v1/search, directions at /openrouteservice/v2/directions/driving-hgv/geojson). An existing API key works there. Both adapters were run once against the live service (geocode of a Manhattan address, truck route Chicago to St. Louis) and returned plausible results; the automated tests still use a local stub.
+
+## Update 2026-11-28: route line and dashboard counts
+
+eta_estimate.route_geometry keeps the routing answer's line, thinned to at most 300 points (migration 0024). GET /v1/map/transports returns it as
+oute only while the estimate is current, and the map draws it as a dashed line from the position the estimate was based on to the last stop. It is not a track of where the truck has been. The dashboard summary gained withAlerts and etaLate, counted from the same alert rules as the alerts page.
