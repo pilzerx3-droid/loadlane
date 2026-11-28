@@ -13,6 +13,8 @@ export const summarySchema = z.object({
   pickupsNext24Hours: z.number(),
   deliveredLast7Days: z.number(),
   withoutPosition: z.number(),
+  withAlerts: z.number(),
+  etaLate: z.number(),
 });
 
 export type Summary = z.infer<typeof summarySchema>;
@@ -119,6 +121,18 @@ export function Dashboard({
           label="On the road, no position"
           value={summary.withoutPosition}
           hint="Loading up to unloading, nothing shared by a driver yet"
+        />
+        <Stat
+          label="With an alert"
+          value={summary.withAlerts}
+          href="/alerts"
+          hint="Late, outdated position or none"
+        />
+        <Stat
+          label="Estimated late"
+          value={summary.etaLate}
+          href="/alerts"
+          hint="Routing estimate is after the delivery window"
         />
       </div>
       {commercial &&

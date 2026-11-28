@@ -233,6 +233,16 @@ export const transportSummarySchema = z.object({
     .number()
     .int()
     .describe("Loading up to unloading, and no driver position received yet"),
+  withAlerts: z
+    .number()
+    .int()
+    .describe(
+      "Transports with at least one alert condition, as listed under /v1/transports/alerts",
+    ),
+  etaLate: z
+    .number()
+    .int()
+    .describe("Transports whose current estimated arrival is after the last delivery window"),
 });
 
 export type TransportSummary = z.infer<typeof transportSummarySchema>;

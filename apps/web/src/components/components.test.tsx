@@ -300,7 +300,16 @@ describe("Dashboard", () => {
     pickupsNext24Hours: 2,
     deliveredLast7Days: 3,
     withoutPosition: 1,
+    withAlerts: 3,
+    etaLate: 2,
   };
+
+  it("shows the alert counts and links them to the alerts page", () => {
+    const markup = html(<Dashboard summary={summary} canManage />);
+    expect(markup).toContain("With an alert");
+    expect(markup).toContain("Estimated late");
+    expect(markup).toContain('href="/alerts"');
+  });
 
   it("shows the counts and links to the matching list", () => {
     const markup = html(<Dashboard summary={summary} canManage />);

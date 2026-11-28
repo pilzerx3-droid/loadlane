@@ -145,6 +145,7 @@ export class TransportService {
 
   /** Counts for the dashboard. Everything comes from stored transports; nothing is estimated. */
   async summary(context: TransportContext): Promise<TransportSummary> {
+    const { items: alerting } = await this.alerts(context);
     return withTenant(this.pool, this.tenant(context), async ({ client }) => {
       const byStatus = await client.query<{ status: TransportStatus; n: number }>(
         "SELECT status, count(*)::int AS n FROM transport GROUP BY status",
@@ -190,6 +191,8 @@ export class TransportService {
         pickupsNext24Hours: row?.pickups ?? 0,
         deliveredLast7Days: row?.delivered ?? 0,
         withoutPosition: row?.without_position ?? 0,
+        withAlerts: alerting.length,
+        etaLate: alerting.filter((item) => item.conditions.includes("eta_late")).length,
       };
     });
   }

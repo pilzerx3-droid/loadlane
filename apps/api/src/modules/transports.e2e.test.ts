@@ -542,6 +542,8 @@ describe("summary", () => {
       pickupsNext24Hours: 0,
       deliveredLast7Days: 0,
       withoutPosition: 0,
+      withAlerts: 0,
+      etaLate: 0,
     });
     expect((empty["byStatus"] as Json)["in_transit"]).toBe(0);
 
@@ -578,7 +580,10 @@ describe("summary", () => {
       deliveredLast7Days: 1,
       // The transport on the road has no driver position, and Loadlane does not invent one.
       withoutPosition: 1,
+      etaLate: 0,
     });
+    // The transport on the road without a position raises "no_position", so at least one alert exists.
+    expect(Number(summary["withAlerts"])).toBeGreaterThanOrEqual(1);
     expect(summary["byStatus"]).toMatchObject({
       created: 1,
       planned: 1,
