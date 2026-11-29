@@ -36,7 +36,10 @@ export const mailLog = pgTable(
       columns: [t.organizationId],
       foreignColumns: [organization.id],
     }),
-    check("mail_log_kind", sql`${t.kind} IN ('tracking_link', 'spot_invitation', 'quote')`),
+    check(
+      "mail_log_kind",
+      sql`${t.kind} IN ('tracking_link', 'spot_invitation', 'quote', 'alert')`,
+    ),
     check("mail_log_status", sql`${t.status} IN ('sent', 'failed')`),
     check("mail_log_recipient_length", sql`char_length(${t.recipient}) BETWEEN 3 AND 254`),
     index("mail_log_org_idx").on(t.organizationId, t.createdAt),

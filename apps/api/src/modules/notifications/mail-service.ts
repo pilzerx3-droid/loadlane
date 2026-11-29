@@ -3,7 +3,7 @@ import { withTenant } from "@loadlane/db";
 import type pg from "pg";
 import type { MailMessage, MailProvider } from "../../platform/mail.ts";
 
-export type MailKind = "tracking_link" | "spot_invitation" | "quote";
+export type MailKind = "tracking_link" | "spot_invitation" | "quote" | "alert";
 
 export interface MailContext {
   organizationId: string;
@@ -37,6 +37,10 @@ export class MailService {
     private readonly provider: MailProvider,
     readonly appUrl: string,
   ) {}
+
+  get configured(): boolean {
+    return this.provider.configured;
+  }
 
   /** Call before doing work that would be wasted when mail cannot be sent. */
   assertConfigured(): void {

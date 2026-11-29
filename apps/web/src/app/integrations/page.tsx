@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { PageHeader } from "@loadlane/ui";
+import { AlertMailView } from "../../components/alert-mail-view";
+import { alertMailSchema } from "../../lib/alert-mail";
 import { ApiKeysView } from "../../components/api-keys-view";
 import { AppShell } from "../../components/app-shell";
 import { ForbiddenNotice, Notice } from "../../components/notices";
@@ -24,10 +26,11 @@ export default async function IntegrationsPage() {
       accessToken: viewer.accessToken,
       organizationId: viewer.active.id,
     };
-    const [keys, organization, hooks] = await Promise.all([
+    const [keys, organization, hooks, alertMail] = await Promise.all([
       apiRequest({ ...base, path: "/v1/api-keys", schema: keyListSchema }),
       apiRequest({ ...base, path: "/v1/organization", schema: organizationDetailSchema }),
       apiRequest({ ...base, path: "/v1/webhooks", schema: webhookListSchema }),
+      apiRequest({ ...base, path: "/v1/alert-mail", schema: alertMailSchema }),
     ]);
     content = keys.ok ? (
       <>
@@ -35,6 +38,7 @@ export default async function IntegrationsPage() {
           keys={keys.data.items}
           timeZone={organization.ok ? organization.data.timezone : "UTC"}
         />
+        {alertMail.ok ? <AlertMailView settings={alertMail.data} /> : null}
         {hooks.ok ? <WebhooksView hooks={hooks.data.items} /> : null}
       </>
     ) : (

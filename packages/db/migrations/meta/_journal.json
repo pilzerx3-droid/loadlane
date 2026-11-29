@@ -176,6 +176,13 @@
       "when": 1795896924611,
       "tag": "0024_eta_route_geometry",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1795934544096,
+      "tag": "0025_alert_mail",
+      "breakpoints": true
     }
   ]
 }

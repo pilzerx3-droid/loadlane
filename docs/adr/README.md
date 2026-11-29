@@ -24,3 +24,4 @@
 | [0020](0020-partner-api-keys.md)           | Partner API keys and idempotent inbound calls    | Accepted |
 | [0021](0021-map-routing-mail-providers.md) | Map, routing, geocoding and mail providers       | Accepted |
 | [0022](0022-outgoing-webhooks.md)          | Outgoing webhooks                                | Accepted |
+| [0023](0023-alert-mail.md)                 | Alert e-mail                                     | Accepted |

@@ -2,6 +2,7 @@ import "reflect-metadata";
 import { createAppPool } from "@loadlane/db";
 import { Redis } from "ioredis";
 import { createApp } from "./create-app.ts";
+import { ALERT_MAIL_SERVICE, type AlertMailService } from "./modules/notifications/index.ts";
 import { RedisThrottlerStorage } from "./platform/redis-throttler-storage.ts";
 import { OrsGeocodingProvider, OrsRoutingProvider } from "./platform/geo-providers.ts";
 import { SmtpMailProvider } from "./platform/mail.ts";
@@ -59,3 +60,25 @@ process.once("SIGINT", () => void shutdown());
 process.once("SIGTERM", () => void shutdown());
 
 await app.listen(config.port, config.host);
+
+// Alert mail (ADR 0023): look for new alerts every few minutes. Only when mail can be sent at all.
+if (config.mail && config.alertMailIntervalMs > 0) {
+  const alertMail = app.get<AlertMailService>(ALERT_MAIL_SERVICE, { strict: false });
+  let running = false;
+  const timer = setInterval(() => {
+    if (running) return;
+    running = true;
+    alertMail
+      .runOnce()
+      .catch((error: unknown) => {
+        console.error(
+          "Alert mail run failed:",
+          error instanceof Error ? error.message : String(error),
+        );
+      })
+      .finally(() => {
+        running = false;
+      });
+  }, config.alertMailIntervalMs);
+  timer.unref();
+}

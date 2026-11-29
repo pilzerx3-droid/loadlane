@@ -47,6 +47,8 @@ const TENANT_TABLES = [
   "eta_estimate",
   "webhook_endpoint",
   "webhook_delivery",
+  "alert_mail_setting",
+  "alert_mail_sent",
 ] as const;
 
 /** Tables in schema public that deliberately have no row-level security. */
@@ -174,6 +176,14 @@ async function seedOrganization(
     await c.query(
       "INSERT INTO webhook_delivery (organization_id, endpoint_id, event_id, event_type, payload) VALUES ($1, $2, gen_random_uuid(), 'transport.status_changed', '{}')",
       [organizationId, endpointRow.rows[0]?.id],
+    );
+    await c.query(
+      "INSERT INTO alert_mail_setting (organization_id, recipient, updated_by_user_id) VALUES ($1, 'dispatch@example.com', $2)",
+      [organizationId, adminUserId],
+    );
+    await c.query(
+      "INSERT INTO alert_mail_sent (organization_id, transport_id, condition) VALUES ($1, $2, 'no_position')",
+      [organizationId, transportRow.rows[0]?.id],
     );
     const tariffRow = await c.query<{ id: string }>(
       "INSERT INTO tariff (organization_id, name, kind, customer_id, created_by_user_id) VALUES ($1, 'Acme sell', 'sell', $2, $3) RETURNING id",
@@ -359,6 +369,16 @@ describe("tenant isolation", () => {
       [
         "webhook_delivery",
         "INSERT INTO webhook_delivery (organization_id, endpoint_id, event_id, event_type, payload) VALUES ($1, gen_random_uuid(), gen_random_uuid(), 'x', '{}')",
+        [orgB],
+      ],
+      [
+        "alert_mail_setting",
+        "INSERT INTO alert_mail_setting (organization_id, recipient, updated_by_user_id) VALUES ($1, 'forged@example.com', $2)",
+        [orgB, userA],
+      ],
+      [
+        "alert_mail_sent",
+        "INSERT INTO alert_mail_sent (organization_id, transport_id, condition) VALUES ($1, gen_random_uuid(), 'no_position')",
         [orgB],
       ],
       [
@@ -805,6 +825,61 @@ describe("tenant isolation", () => {
     );
   });
 
+  it("alert_mail_setting: can be changed, never deleted, and another organization cannot touch it", async () => {
+    await expectPgError(
+      run({ organizationId: orgA }, (c) => c.query("DELETE FROM alert_mail_setting")),
+      "42501",
+    );
+    const foreign = await run({ organizationId: orgA }, (c) =>
+      c.query("UPDATE alert_mail_setting SET enabled = false WHERE organization_id = $1", [orgB]),
+    );
+    expect(foreign.rowCount).toBe(0);
+    const own = await run({ organizationId: orgA, userId: userA }, (c) =>
+      c.query("UPDATE alert_mail_setting SET enabled = false"),
+    );
+    expect(own.rowCount).toBe(1);
+    await expectPgError(
+      run({ organizationId: orgA }, (c) =>
+        c.query("UPDATE alert_mail_setting SET recipient = 'not-an-address'"),
+      ),
+      "23514",
+    );
+  });
+
+  it("alert_mail_sent: append only, one row per transport and condition", async () => {
+    await expectPgError(
+      run({ organizationId: orgA }, (c) =>
+        c.query("UPDATE alert_mail_sent SET condition = 'eta_late'"),
+      ),
+      "42501",
+    );
+    await expectPgError(
+      run({ organizationId: orgA }, (c) => c.query("DELETE FROM alert_mail_sent")),
+      "42501",
+    );
+    const row = await run({ organizationId: orgA }, (c) =>
+      c.query<{ transport_id: string }>("SELECT transport_id FROM alert_mail_sent"),
+    );
+    await expectPgError(
+      run({ organizationId: orgA }, (c) =>
+        c.query(
+          "INSERT INTO alert_mail_sent (organization_id, transport_id, condition) VALUES ($1, $2, 'no_position')",
+          [orgA, row.rows[0]?.transport_id],
+        ),
+      ),
+      "23505",
+    );
+    await expectPgError(
+      run({ organizationId: orgA }, (c) =>
+        c.query(
+          "INSERT INTO alert_mail_sent (organization_id, transport_id, condition) VALUES ($1, $2, 'made_up')",
+          [orgA, row.rows[0]?.transport_id],
+        ),
+      ),
+      "23514",
+    );
+  });
+
   it("mail_log: append only, and an invalid status or address fails", async () => {
     await expectPgError(
       run({ organizationId: orgA }, (c) => c.query("UPDATE mail_log SET status = 'failed'")),
@@ -886,6 +961,8 @@ describe("tenant isolation", () => {
       "eta_estimate",
       "webhook_endpoint",
       "webhook_delivery",
+      "alert_mail_setting",
+      "alert_mail_sent",
     ]) {
       expect(await count({}, `FROM ${table}`), table).toBe(0);
     }

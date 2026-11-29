@@ -60,6 +60,38 @@ export function spotInvitationMail(input: {
   };
 }
 
+/** How many transports one alert mail lists before it says "and N more". */
+export const ALERT_MAIL_MAX_ITEMS = 40;
+
+/**
+ * A digest of new transport alerts for the people who run operations. Never includes prices,
+ * margins or links that open a transport without signing in.
+ */
+export function alertDigestMail(input: {
+  senderName: string;
+  alertsUrl: string;
+  items: { reference: string; customerName: string; conditions: string[] }[];
+}): MailContent {
+  const shown = input.items.slice(0, ALERT_MAIL_MAX_ITEMS);
+  const hidden = input.items.length - shown.length;
+  const count = input.items.length;
+  return {
+    subject: `${input.senderName}: ${count} new transport alert${count === 1 ? "" : "s"}`,
+    text: [
+      `Loadlane found ${count} new alert${count === 1 ? "" : "s"} for ${input.senderName}:`,
+      "",
+      ...shown.map(
+        (item) => `${item.reference} (${item.customerName})\n  - ${item.conditions.join("\n  - ")}`,
+      ),
+      ...(hidden > 0 ? ["", `...and ${hidden} more.`] : []),
+      "",
+      `Open the alerts page after signing in: ${input.alertsUrl}`,
+      "",
+      "Each condition is mailed once per transport. You can change or switch off this mail under Integrations.",
+    ].join("\n"),
+  };
+}
+
 /** A quote sent to a customer, with the PDF attached. */
 export function quoteMail(input: {
   senderName: string;

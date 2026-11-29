@@ -33,6 +33,8 @@ export interface ApiConfig {
   webhookKey?: Buffer;
   /** Development only: allow http and private addresses as webhook targets. */
   webhookAllowPrivate: boolean;
+  /** How often alert mail is checked (ADR 0023). 0 turns the check off. */
+  alertMailIntervalMs: number;
   /** S3-compatible file storage. Left out when S3_ENDPOINT is not set; document uploads then answer 503. */
   s3?: {
     endpoint: string;
@@ -73,6 +75,7 @@ const envSchema = z.object({
   ORS_BASE_URL: z.url().default("https://api.heigit.org"),
   WEBHOOK_ENCRYPTION_KEY: z.string().optional(),
   WEBHOOK_ALLOW_PRIVATE_HOSTS: z.enum(["true", "false"]).default("false"),
+  ALERT_MAIL_INTERVAL_MS: z.coerce.number().int().min(0).max(86_400_000).default(300_000),
   APP_URL: z.url().default("http://localhost:3000"),
   MAIL_SMTP_URL: z
     .string()
@@ -117,6 +120,7 @@ export function loadApiConfig(env: Record<string, string | undefined>): ApiConfi
     ...(values.RATE_LIMIT_REDIS_URL ? { rateLimitRedisUrl: values.RATE_LIMIT_REDIS_URL } : {}),
     appUrl: values.APP_URL.replace(/\/+$/, ""),
     webhookAllowPrivate: values.WEBHOOK_ALLOW_PRIVATE_HOSTS === "true",
+    alertMailIntervalMs: values.ALERT_MAIL_INTERVAL_MS,
     ...(values.WEBHOOK_ENCRYPTION_KEY
       ? { webhookKey: parseEncryptionKey(values.WEBHOOK_ENCRYPTION_KEY) ?? Buffer.alloc(0) }
       : {}),

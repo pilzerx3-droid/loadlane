@@ -8,7 +8,7 @@ import { MAIL_SERVICE } from "./tokens.ts";
 
 const entrySchema = z.object({
   id: z.uuid(),
-  kind: z.enum(["tracking_link", "spot_invitation", "quote"]),
+  kind: z.enum(["tracking_link", "spot_invitation", "quote", "alert"]),
   relatedId: z.uuid().nullable(),
   recipient: z.string(),
   status: z.enum(["sent", "failed"]),

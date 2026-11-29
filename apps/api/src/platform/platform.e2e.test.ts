@@ -326,6 +326,8 @@ describe("OpenAPI document", () => {
   it("lists every route the application has, and every route has an access rule", () => {
     const routes = discoverRoutes(api.app.get(DiscoveryService), api.app.get(Reflector));
     expect(routes.map((route) => route.name).sort()).toEqual([
+      "AlertMailController.get",
+      "AlertMailController.put",
       "ApiKeyController.create",
       "ApiKeyController.list",
       "ApiKeyController.revoke",
