@@ -92,7 +92,7 @@ export function GuidedTour({ steps }: { steps: TourStep[] }) {
 
   // The saved record's page shows the step is done: move on without a click.
   useEffect(() => {
-    if (!state.active || !stepDoneAt || !stepDoneAt.test(pathname)) return;
+    if (!state.active || !stepDoneAt || !new RegExp(stepDoneAt).test(pathname)) return;
     const next = { active: true, index: Math.min(state.index + 1, steps.length - 1) };
     write(next);
     setState(next);

@@ -11,8 +11,8 @@ export interface TourStep {
   target?: string;
   /** What to do there, shown once the person is on the page. */
   where?: string;
-  /** A page path that shows the step is done (the saved record's page); the tour moves on by itself. */
-  doneAt?: RegExp;
+  /** A regular expression (as text, so it can be passed to the client) for the page path that shows the step is done (the saved record's page); the tour moves on by itself. */
+  doneAt?: string;
 }
 
 /** The guided tour: the first steps that run every part of Loadlane once, in the order a shipment goes through it. */
@@ -25,7 +25,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
     title: "Add a customer",
     text: "Who do you ship for? Create one customer. A name is enough.",
     href: "/customers/new",
-    doneAt: /^\/customers\/[0-9a-f-]{36}$/,
+    doneAt: "^/customers/[0-9a-f-]{36}$",
     target: "#name",
     where: "Type the company name in the highlighted field, then press Add customer.",
     action: "Add a customer",
@@ -35,7 +35,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
     title: "Add a carrier",
     text: "Who hauls the freight? Create one carrier. A name is enough.",
     href: "/carriers/new",
-    doneAt: /^\/carriers\/[0-9a-f-]{36}$/,
+    doneAt: "^/carriers/[0-9a-f-]{36}$",
     target: "#name",
     where: "Type the company name in the highlighted field, then press Add carrier.",
     action: "Add a carrier",
@@ -45,7 +45,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
     title: "Add two locations",
     text: "Create a pickup place and a delivery place with their addresses.",
     href: "/locations/new",
-    doneAt: /^\/locations\/[0-9a-f-]{36}$/,
+    doneAt: "^/locations/[0-9a-f-]{36}$",
     target: "#name, #addressLine1, #city, #state, #postalCode",
     where:
       "Fill in the highlighted fields, then press Add location. Do this twice: a pickup place and a delivery place.",
@@ -56,7 +56,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
     title: "Create a transport",
     text: "Three short steps: the order, the stops, the cargo. A bar shows what is still missing.",
     href: "/transports/new",
-    doneAt: /^\/transports\/[0-9a-f-]{36}$/,
+    doneAt: "^/transports/[0-9a-f-]{36}$",
     target: "#customerId",
     where: "Start by choosing the customer in the highlighted field, then press Next in the form.",
     action: "New transport",
@@ -73,7 +73,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
     title: "Calculate a price",
     text: "Enter the costs, choose margin or markup, and Loadlane freezes the price. Then turn it into a quote.",
     href: "/calculations/new",
-    doneAt: /^\/calculations\/[0-9a-f-]{36}$/,
+    doneAt: "^/calculations/[0-9a-f-]{36}$",
     target: "#calc-name",
     where: "Type a name in the highlighted field, then press Next in the form.",
     action: "New calculation",
