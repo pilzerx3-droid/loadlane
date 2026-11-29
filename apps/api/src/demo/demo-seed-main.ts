@@ -21,7 +21,7 @@ if (!ownerUrl) {
 
 const owner = new pg.Client({ connectionString: ownerUrl });
 await owner.connect();
-const slug = process.argv[2];
+const slug = process.argv.slice(2).find((argument) => argument !== "--");
 const found = await owner.query<{ id: string; slug: string }>(
   slug
     ? "SELECT id, slug FROM organization WHERE slug = $1 AND deleted_at IS NULL"
