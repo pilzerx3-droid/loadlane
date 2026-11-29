@@ -26,7 +26,54 @@ export function emptyStop(type: StopValues["type"]): StopValues {
   return { type, locationId: "", start: "", end: "", reference: "" };
 }
 
-export function emptyTransportForm(): TransportFormValues {
+function pad(value: number): string {
+  return String(value).padStart(2, "0");
+}
+
+/** A datetime-local value (`2030-01-02T08:00`) for a date, read in UTC fields so it is stable anywhere. */
+function localInput(date: Date): string {
+  return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}T${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}`;
+}
+
+/** Adds hours to a datetime-local value. Returns "" when the value is not a valid one. */
+export function addHoursLocal(value: string, hours: number): string {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) return "";
+  const date = new Date(`${value}:00Z`);
+  if (Number.isNaN(date.getTime())) return "";
+  date.setUTCHours(date.getUTCHours() + hours);
+  return localInput(date);
+}
+
+/**
+ * Suggested windows for a new transport: pickup tomorrow 8:00 to 10:00, delivery the day after 8:00
+ * to 12:00, in the time of the location. They are only a starting point that the person edits.
+ */
+export function suggestedStops(now: Date): [StopValues, StopValues] {
+  const day = (offset: number) => {
+    const date = new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + offset),
+    );
+    return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}`;
+  };
+  return [
+    { ...emptyStop("pickup"), start: `${day(1)}T08:00`, end: `${day(1)}T10:00` },
+    { ...emptyStop("delivery"), start: `${day(2)}T08:00`, end: `${day(2)}T12:00` },
+  ];
+}
+
+/** The carrier most recently used for each customer, from transports sorted newest first. */
+export function carrierByCustomer(
+  items: readonly { customer: { id: string }; carrier: { id: string } | null }[],
+): Record<string, string> {
+  const result: Record<string, string> = {};
+  for (const item of items) {
+    if (item.carrier && result[item.customer.id] === undefined)
+      result[item.customer.id] = item.carrier.id;
+  }
+  return result;
+}
+
+export function emptyTransportForm(now: Date = new Date()): TransportFormValues {
   return {
     customerId: "",
     carrierId: "",
@@ -36,7 +83,7 @@ export function emptyTransportForm(): TransportFormValues {
     pieces: "",
     notes: "",
     quoteId: "",
-    stops: [emptyStop("pickup"), emptyStop("delivery")],
+    stops: suggestedStops(now),
   };
 }
 

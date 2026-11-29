@@ -4,7 +4,12 @@ import { useActionState, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { Button, Card, FieldMessage, Input, Label, NativeSelect } from "@loadlane/ui";
 import { saveTransportAction, type TransportFormState } from "../app/transport-actions";
-import { emptyStop, type StopValues, type TransportFormValues } from "../lib/transport-form";
+import {
+  addHoursLocal,
+  emptyStop,
+  type StopValues,
+  type TransportFormValues,
+} from "../lib/transport-form";
 import { Notice } from "./notices";
 
 export interface Option {
@@ -52,6 +57,7 @@ export function TransportForm({
   customers,
   carriers,
   locations,
+  carrierSuggestions = {},
 }: {
   /** Empty for a new transport. */
   id: string;
@@ -59,10 +65,14 @@ export function TransportForm({
   customers: Option[];
   carriers: Option[];
   locations: Option[];
+  /** The carrier used last for each customer id, offered when a customer is chosen. */
+  carrierSuggestions?: Record<string, string>;
 }) {
   const initial: TransportFormState = { values, errors: {} };
   const [state, action, pending] = useActionState(saveTransportAction.bind(null, id), initial);
   const [stops, setStops] = useState<StopValues[]>(state.values.stops);
+  const [carrierId, setCarrierId] = useState(state.values.carrierId);
+  const [suggested, setSuggested] = useState<string | undefined>(undefined);
   const errors = state.errors;
   const v = state.values;
 
@@ -93,6 +103,13 @@ export function TransportForm({
               id="customerId"
               name="customerId"
               defaultValue={v.customerId}
+              onChange={(event) => {
+                const suggestion = carrierSuggestions[event.target.value];
+                if (suggestion && carrierId === "") {
+                  setCarrierId(suggestion);
+                  setSuggested(suggestion);
+                }
+              }}
               aria-invalid={invalid("customerId")}
               aria-describedby={describedBy("customerId")}
             >
@@ -109,12 +126,17 @@ export function TransportForm({
             label="Carrier"
             optional
             error={errors["carrierId"]}
-            hint="Needed before the transport can be assigned."
+            hint={
+              suggested !== undefined && suggested === carrierId
+                ? "Suggested: the carrier you used last for this customer. Change it if needed."
+                : "Needed before the transport can be assigned."
+            }
           >
             <NativeSelect
               id="carrierId"
               name="carrierId"
-              defaultValue={v.carrierId}
+              value={carrierId}
+              onChange={(event) => setCarrierId(event.target.value)}
               aria-invalid={invalid("carrierId")}
               aria-describedby={describedBy("carrierId")}
             >
@@ -249,7 +271,13 @@ export function TransportForm({
                     name={key("start")}
                     type="datetime-local"
                     value={stop.start}
-                    onChange={(event) => update(index, { start: event.target.value })}
+                    onChange={(event) => {
+                      const start = event.target.value;
+                      // Keep the window sensible: move the end along when it would fall before the start.
+                      const end =
+                        stop.end === "" || stop.end < start ? addHoursLocal(start, 2) : stop.end;
+                      update(index, { start, end });
+                    }}
                     aria-invalid={invalid(key("start"))}
                     aria-describedby={`${key("start")}-message`}
                   />

@@ -2,12 +2,47 @@ import { describe, expect, it, vi } from "vitest";
 import { makeDeps } from "../testing/helpers";
 import { changeTransportStatus, saveTransport } from "./transport-actions";
 import {
+  addHoursLocal,
   buildTransportInput,
+  carrierByCustomer,
   emptyTransportForm,
   formFieldFor,
   parseTransportForm,
+  suggestedStops,
   type TransportFormValues,
 } from "./transport-form";
+
+describe("suggestions", () => {
+  it("suggests tomorrow's pickup window and the day after for delivery", () => {
+    const [pickup, delivery] = suggestedStops(new Date("2030-01-31T15:00:00Z"));
+    expect(pickup).toMatchObject({
+      type: "pickup",
+      start: "2030-02-01T08:00",
+      end: "2030-02-01T10:00",
+    });
+    expect(delivery).toMatchObject({
+      type: "delivery",
+      start: "2030-02-02T08:00",
+      end: "2030-02-02T12:00",
+    });
+  });
+
+  it("adds hours across midnight and refuses invalid values", () => {
+    expect(addHoursLocal("2030-01-31T23:00", 2)).toBe("2030-02-01T01:00");
+    expect(addHoursLocal("", 2)).toBe("");
+    expect(addHoursLocal("nonsense", 2)).toBe("");
+  });
+
+  it("picks the newest carrier per customer and skips transports without one", () => {
+    const items = [
+      { customer: { id: "a" }, carrier: null },
+      { customer: { id: "a" }, carrier: { id: "c2" } },
+      { customer: { id: "a" }, carrier: { id: "c1" } },
+      { customer: { id: "b" }, carrier: { id: "c3" } },
+    ];
+    expect(carrierByCustomer(items)).toEqual({ a: "c2", b: "c3" });
+  });
+});
 
 const ORG = "11111111-1111-4111-8111-111111111111";
 const CUSTOMER = "22222222-2222-4222-8222-222222222222";

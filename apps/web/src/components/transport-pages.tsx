@@ -16,7 +16,11 @@ import {
   transportListSchema,
   type TransportDetail,
 } from "../lib/transport-api";
-import { emptyTransportForm, type TransportFormValues } from "../lib/transport-form";
+import {
+  carrierByCustomer,
+  emptyTransportForm,
+  type TransportFormValues,
+} from "../lib/transport-form";
 import { requireOrganizationPage, type ActiveViewer } from "../lib/viewer";
 import { AppShell } from "./app-shell";
 import { DocumentsCard } from "./documents-card";
@@ -227,6 +231,12 @@ export async function TransportFormPage({ id, quoteId }: { id?: string; quoteId?
           };
         }
       }
+      // Offer the carrier used last for a customer (only when creating; never overrides a choice).
+      const recent =
+        id === undefined
+          ? await call(viewer, "/v1/transports?limit=100", transportListSchema)
+          : undefined;
+      const carrierSuggestions = recent?.ok ? carrierByCustomer(recent.data.items) : {};
       content = (
         <TransportForm
           id={id ?? ""}
@@ -237,6 +247,7 @@ export async function TransportFormPage({ id, quoteId }: { id?: string; quoteId?
             id: item.id,
             label: `${item.name} (${item.city}, ${item.state})`,
           }))}
+          carrierSuggestions={carrierSuggestions}
         />
       );
     }

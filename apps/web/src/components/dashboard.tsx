@@ -1,7 +1,8 @@
-import { Truck } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Truck } from "lucide-react";
 import { z } from "zod";
 import { TRANSPORT_STATUSES } from "@loadlane/shared";
-import { Card, CardDescription, CardHeader, CardTitle, EmptyState } from "@loadlane/ui";
+import { Button, Card, CardDescription, CardHeader, CardTitle, EmptyState } from "@loadlane/ui";
+import { createSampleShipmentAction } from "../app/sample-actions";
 import { statusLabel } from "./transport-views";
 
 export const summarySchema = z.object({
@@ -61,6 +62,56 @@ function Stat({
   );
 }
 
+interface AttentionItem {
+  text: string;
+  href: string;
+  action: string;
+}
+
+const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
+
+/** The things a person should act on now, in plain words. Only items with a count above zero. */
+export function attentionItems(summary: Summary, commercial?: CommercialCounts): AttentionItem[] {
+  const items: AttentionItem[] = [];
+  if (summary.withAlerts > 0)
+    items.push({
+      text: `${plural(summary.withAlerts, "transport has", "transports have")} an alert`,
+      href: "/alerts",
+      action: "Review alerts",
+    });
+  if (summary.etaLate > 0)
+    items.push({
+      text: `${plural(summary.etaLate, "transport is", "transports are")} estimated to arrive late`,
+      href: "/alerts",
+      action: "See which",
+    });
+  if (summary.withoutCarrier > 0)
+    items.push({
+      text: `${plural(summary.withoutCarrier, "transport has", "transports have")} no carrier yet`,
+      href: "/transports?status=created,planned",
+      action: "Assign carriers",
+    });
+  if (summary.withoutPosition > 0)
+    items.push({
+      text: `${plural(summary.withoutPosition, "transport is", "transports are")} on the road without a shared position`,
+      href: "/transports?status=loading,in_transit,at_destination,unloading",
+      action: "Send a Driver Link",
+    });
+  if ((commercial?.offersPastDeadline ?? 0) > 0)
+    items.push({
+      text: `${plural(commercial?.offersPastDeadline ?? 0, "spot offer is", "spot offers are")} past the deadline`,
+      href: "/spot",
+      action: "Decide or cancel",
+    });
+  if ((commercial?.quotesExpired ?? 0) > 0)
+    items.push({
+      text: `${plural(commercial?.quotesExpired ?? 0, "quote has", "quotes have")} expired`,
+      href: "/quotes",
+      action: "Follow up",
+    });
+  return items;
+}
+
 /** Counts from stored transports. Nothing here is estimated or simulated. */
 export function Dashboard({
   summary,
@@ -78,121 +129,117 @@ export function Dashboard({
         title="No transports yet"
         description={
           canManage
-            ? "Create your first transport or import a CSV file. The numbers here come from your transports."
+            ? "The quickest way to learn Loadlane: let it create one sample shipment and walk through it. You can archive the sample later."
             : "Nobody has created a transport yet."
         }
         action={
           canManage ? (
-            <a href="/transports/new" className="text-sm underline">
-              New transport
-            </a>
+            <div className="flex flex-wrap justify-center gap-2">
+              <form action={createSampleShipmentAction}>
+                <Button type="submit">Create a sample shipment</Button>
+              </form>
+              <Button asChild variant="outline">
+                <a href="/transports/new">New transport</a>
+              </Button>
+            </div>
           ) : undefined
         }
       />
     );
   }
+  const attention = attentionItems(summary, commercial);
+  const waiting: { label: string; value: number | undefined; href: string; hint?: string }[] = [
+    {
+      label: "Open spot offers",
+      value: commercial?.openOffers,
+      href: "/spot",
+      hint: `${commercial?.offersWithBids ?? 0} with bids`,
+    },
+    {
+      label: "Quotes awaiting an answer",
+      value: commercial?.quotesAwaitingAnswer,
+      href: "/quotes",
+    },
+  ];
+  const visibleWaiting = waiting.filter((item) => item.value !== undefined);
   return (
     <div className="space-y-4">
+      <Card className="p-5">
+        <CardHeader>
+          <CardTitle>Needs your attention</CardTitle>
+        </CardHeader>
+        {attention.length === 0 ? (
+          <p className="flex items-center gap-2 text-sm text-muted-foreground">
+            <CheckCircle2 aria-hidden="true" className="size-4" /> Nothing needs attention right
+            now.
+          </p>
+        ) : (
+          <ul className="divide-y divide-border">
+            {attention.map((item) => (
+              <li key={item.text} className="flex items-center justify-between gap-3 py-2 text-sm">
+                <span className="flex items-center gap-2">
+                  <AlertTriangle aria-hidden="true" className="size-4 text-muted-foreground" />
+                  {item.text}
+                </span>
+                <a href={item.href} className="shrink-0 underline">
+                  {item.action}
+                </a>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat
-          label="Active"
+          label="On the road"
           value={summary.active}
           href="/transports?status=assigned,confirmed,loading,in_transit,at_destination,unloading"
           hint="Assigned until unloading"
         />
         <Stat
-          label="Open"
+          label="Still to plan"
           value={summary.open}
           href="/transports?status=created,planned"
           hint="Created or planned"
         />
         <Stat
-          label="Without a carrier"
-          value={summary.withoutCarrier}
-          hint="Not delivered or cancelled"
-        />
-        <Stat
           label="Pickups in 24 hours"
           value={summary.pickupsNext24Hours}
-          hint="First stop, not on the road yet"
+          hint="Not on the road yet"
         />
         <Stat label="Delivered, last 7 days" value={summary.deliveredLast7Days} />
-        <Stat
-          label="On the road, no position"
-          value={summary.withoutPosition}
-          hint="Loading up to unloading, nothing shared by a driver yet"
-        />
-        <Stat
-          label="With an alert"
-          value={summary.withAlerts}
-          href="/alerts"
-          hint="Late, outdated position or none"
-        />
-        <Stat
-          label="Estimated late"
-          value={summary.etaLate}
-          href="/alerts"
-          hint="Routing estimate is after the delivery window"
-        />
+        {visibleWaiting.map((item) => (
+          <Stat
+            key={item.label}
+            label={item.label}
+            value={item.value ?? 0}
+            href={item.href}
+            {...(item.hint ? { hint: item.hint } : {})}
+          />
+        ))}
       </div>
-      {commercial &&
-      (commercial.openOffers !== undefined || commercial.quotesAwaitingAnswer !== undefined) ? (
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Waiting for a decision">
-          {commercial.openOffers !== undefined ? (
-            <Stat
-              label="Open spot offers"
-              value={commercial.openOffers}
-              href="/spot"
-              hint={`${commercial.offersWithBids ?? 0} with bids`}
-            />
-          ) : null}
-          {commercial.offersPastDeadline !== undefined ? (
-            <Stat
-              label="Offers past their deadline"
-              value={commercial.offersPastDeadline}
-              href="/spot"
-              hint="Still open: decide or cancel"
-            />
-          ) : null}
-          {commercial.quotesAwaitingAnswer !== undefined ? (
-            <Stat
-              label="Quotes awaiting an answer"
-              value={commercial.quotesAwaitingAnswer}
-              href="/quotes"
-              hint="Sent and still valid"
-            />
-          ) : null}
-          {commercial.quotesExpired !== undefined ? (
-            <Stat
-              label="Quotes expired"
-              value={commercial.quotesExpired}
-              href="/quotes"
-              hint="Sent, validity date passed"
-            />
-          ) : null}
-        </div>
-      ) : null}
       <Card className="p-5">
-        <CardHeader>
-          <CardTitle>All transports by status</CardTitle>
-          <CardDescription>{summary.total} in total</CardDescription>
-        </CardHeader>
-        <ul className="grid gap-x-8 gap-y-1.5 text-sm sm:grid-cols-2 lg:grid-cols-3">
-          {TRANSPORT_STATUSES.map((status) => (
-            <li key={status} className="flex justify-between gap-3">
-              <a href={`/transports?status=${status}`} className="hover:underline">
-                {statusLabel(status)}
-              </a>
-              <span className="font-mono">{summary.byStatus[status] ?? 0}</span>
-            </li>
-          ))}
-        </ul>
+        <details>
+          <summary className="cursor-pointer text-sm font-semibold">
+            All transports by status ({summary.total} in total)
+          </summary>
+          <CardDescription className="mt-2">Click a status to open the list.</CardDescription>
+          <ul className="mt-3 grid gap-x-8 gap-y-1.5 text-sm sm:grid-cols-2 lg:grid-cols-3">
+            {TRANSPORT_STATUSES.map((status) => (
+              <li key={status} className="flex justify-between gap-3">
+                <a href={`/transports?status=${status}`} className="hover:underline">
+                  {statusLabel(status)}
+                </a>
+                <span className="font-mono">{summary.byStatus[status] ?? 0}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
       </Card>
-      <Card className="p-4 text-sm text-muted-foreground">
-        Late transports are not shown yet: they need an ETA, which comes in a later phase. Positions
-        shown in Loadlane come only from drivers who agreed to share them. Loadlane does not
-        estimate either.
-      </Card>
+      <p className="text-xs text-muted-foreground">
+        Positions come only from drivers who agreed to share them. Arrival times come from a routing
+        service and are shown as estimates. Nothing here is simulated.
+      </p>
     </div>
   );
 }

@@ -304,16 +304,24 @@ describe("Dashboard", () => {
     etaLate: 2,
   };
 
-  it("shows the alert counts and links them to the alerts page", () => {
+  it("says in plain words what needs attention and links to the page that fixes it", () => {
     const markup = html(<Dashboard summary={summary} canManage />);
-    expect(markup).toContain("With an alert");
-    expect(markup).toContain("Estimated late");
+    expect(markup).toContain("Needs your attention");
+    expect(markup).toContain("3 transports have an alert");
+    expect(markup).toContain("2 transports are estimated to arrive late");
+    expect(markup).toContain("5 transports have no carrier yet");
+    expect(markup).toContain("1 transport is on the road without a shared position");
     expect(markup).toContain('href="/alerts"');
   });
 
-  it("shows the counts and links to the matching list", () => {
+  it("says so when nothing needs attention", () => {
+    const calm = { ...summary, withAlerts: 0, etaLate: 0, withoutCarrier: 0, withoutPosition: 0 };
+    expect(html(<Dashboard summary={calm} canManage />)).toContain("Nothing needs attention");
+  });
+
+  it("shows a few headline counts and links to the matching list", () => {
     const markup = html(<Dashboard summary={summary} canManage />);
-    expect(markup).toContain("Active");
+    expect(markup).toContain("On the road");
     expect(markup).toContain("Pickups in 24 hours");
     expect(markup).toContain('href="/transports?status=created,planned"');
     expect(markup).toContain("12 in total");
@@ -326,11 +334,9 @@ describe("Dashboard", () => {
     expect(markup).toContain("Cancelled");
   });
 
-  it("counts transports on the road without a position and does not estimate late ones", () => {
+  it("does not present estimates or simulated numbers as facts", () => {
     const markup = html(<Dashboard summary={summary} canManage />);
-    expect(markup).toContain("On the road, no position");
-    expect(markup).toContain("does not");
-    expect(markup).not.toContain("Late transports</p>");
+    expect(markup).toContain("Nothing here is simulated");
   });
 
   it("shows offers and quotes waiting for a decision only when the person may see them", () => {
@@ -349,13 +355,13 @@ describe("Dashboard", () => {
     );
     expect(withCounts).toContain("Open spot offers");
     expect(withCounts).toContain("2 with bids");
-    expect(withCounts).toContain("Offers past their deadline");
+    expect(withCounts).toContain("1 spot offer is past the deadline");
     expect(withCounts).toContain("Quotes awaiting an answer");
     const spotOnly = html(<Dashboard summary={summary} canManage commercial={{ openOffers: 1 }} />);
     expect(spotOnly).toContain("Open spot offers");
     expect(spotOnly).not.toContain("Quotes awaiting");
     const none = html(<Dashboard summary={summary} canManage commercial={{}} />);
-    expect(none).not.toContain("Waiting for a decision");
+    expect(none).not.toContain("Open spot offers");
     expect(html(<Dashboard summary={summary} canManage />)).not.toContain("Open spot offers");
   });
 
@@ -363,6 +369,8 @@ describe("Dashboard", () => {
     const empty = { ...summary, total: 0, byStatus: {}, active: 0, open: 0 };
     expect(html(<Dashboard summary={empty} canManage />)).toContain("No transports yet");
     expect(html(<Dashboard summary={empty} canManage />)).toContain("/transports/new");
+    expect(html(<Dashboard summary={empty} canManage />)).toContain("Create a sample shipment");
+    expect(html(<Dashboard summary={empty} canManage={false} />)).not.toContain("sample shipment");
     expect(html(<Dashboard summary={empty} canManage={false} />)).not.toContain("/transports/new");
   });
 });

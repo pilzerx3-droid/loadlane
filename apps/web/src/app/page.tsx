@@ -1,6 +1,8 @@
 import { redirect } from "next/navigation";
 import { Badge, Card, CardDescription, CardHeader, CardTitle, PageHeader } from "@loadlane/ui";
 import { AppShell } from "../components/app-shell";
+import { GuidedTour } from "../components/guided-tour";
+import { stepsFor } from "../lib/tour-steps";
 import { Dashboard, summarySchema, type CommercialCounts } from "../components/dashboard";
 import { quoteListSchema } from "../lib/quotes";
 import { tenderListSchema } from "../lib/spot";
@@ -18,7 +20,7 @@ export default async function OverviewPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const { error } = await searchParams;
+  const { error, sample } = await searchParams;
   const result = await getViewer();
 
   if (result === "not_configured") return <NotConfiguredScreen />;
@@ -80,7 +82,23 @@ export default async function OverviewPage({
 
   return (
     <AppShell viewer={{ ...viewer, active: viewer.active }}>
-      <PageHeader title={`Welcome, ${firstName}`} description={viewer.active.name} />
+      <PageHeader
+        title={`Welcome, ${firstName}`}
+        description={viewer.active.name}
+        actions={<GuidedTour steps={stepsFor(viewer.active.permissions)} />}
+      />
+      {sample === "not_empty" ? (
+        <div className="mb-4">
+          <Notice>
+            Sample data is only created in an organization without customers. Yours already has
+            some.
+          </Notice>
+        </div>
+      ) : sample === "unavailable" || sample === "forbidden" ? (
+        <div className="mb-4">
+          <Notice>The sample shipment could not be created right now. Please try again.</Notice>
+        </div>
+      ) : null}
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <div>
           {summary?.ok ? (
