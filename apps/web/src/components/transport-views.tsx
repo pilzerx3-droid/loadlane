@@ -141,9 +141,16 @@ export function TransportsList({
             </TableHeader>
             <TableBody>
               {items.map((item) => (
-                <TableRow key={item.id}>
+                <TableRow
+                  key={item.id}
+                  className="relative cursor-pointer transition-colors hover:bg-muted focus-within:bg-muted"
+                >
                   <TableCell className="font-medium">
-                    <a href={`/transports/${item.id}`} className="font-mono hover:underline">
+                    {/* The link covers the whole row, so any part of it opens the transport. */}
+                    <a
+                      href={`/transports/${item.id}`}
+                      className="font-mono after:absolute after:inset-0 after:content-[''] hover:underline"
+                    >
                       {item.reference}
                     </a>
                     {item.customerReference ? (

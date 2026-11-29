@@ -87,7 +87,16 @@ export function GuidedTour({ steps }: { steps: TourStep[] }) {
   const step = steps[state.index];
   const stepHref = step?.href;
   const stepTarget = step?.target;
+  const stepDoneAt = step?.doneAt;
   const onPage = stepHref !== undefined && pathname === stepHref;
+
+  // The saved record's page shows the step is done: move on without a click.
+  useEffect(() => {
+    if (!state.active || !stepDoneAt || !stepDoneAt.test(pathname)) return;
+    const next = { active: true, index: Math.min(state.index + 1, steps.length - 1) };
+    write(next);
+    setState(next);
+  }, [pathname, state.active, state.index, stepDoneAt, steps.length]);
 
   // Mark the field the step asks for, while the person is on that page.
   useEffect(() => {
