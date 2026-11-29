@@ -1,0 +1,6 @@
+# Caddy gets and renews the HTTPS certificate for SITE_ADDRESS by itself.
+# Only the web app is public; the API, database, Valkey and storage have no open port.
+{$SITE_ADDRESS} {
+	encode zstd gzip
+	reverse_proxy web:3000
+}

@@ -1,0 +1,134 @@
+# Single-server production setup: everything on one machine behind Caddy, which serves HTTPS.
+# Not run against a real server yet (see docs/deploy-single-server.md). Start with:
+#   docker compose --env-file .env.production -f infra/docker-compose.prod.yml up -d --build
+name: loadlane-prod
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?set SITE_ADDRESS to your domain, for example app.example.com}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - web
+
+  postgres:
+    image: postgis/postgis:18-3.7
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-loadlane}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set a long random POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-loadlane}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?set a long random APP_DB_PASSWORD}
+    volumes:
+      - postgres-data:/var/lib/postgresql
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+  valkey:
+    image: valkey/valkey:9.2-alpine
+    restart: unless-stopped
+    volumes:
+      - valkey-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "valkey-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  seaweedfs:
+    image: chrislusf/seaweedfs:4.55
+    restart: unless-stopped
+    command: >
+      server -dir=/data -ip=seaweedfs -ip.bind=0.0.0.0
+      -s3 -s3.port=8333 -s3.config=/etc/seaweedfs/s3.json
+    volumes:
+      - seaweedfs-data:/data
+      # Replace the development keys in this file before the first start.
+      - ./seaweedfs/s3.json:/etc/seaweedfs/s3.json:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:9333/cluster/status"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+
+  # Runs the SQL migrations once with the owner role, then exits. The other services wait for it.
+  migrate:
+    build:
+      context: ..
+      dockerfile: infra/docker/Dockerfile
+      target: api
+    command: ["pnpm", "--filter", "@loadlane/db", "run", "db:migrate"]
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-loadlane}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-loadlane}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    build:
+      context: ..
+      dockerfile: infra/docker/Dockerfile
+      target: api
+    restart: unless-stopped
+    env_file: ../.env.production
+    environment:
+      APP_DATABASE_URL: postgres://loadlane_app:${APP_DB_PASSWORD}@postgres:5432/${POSTGRES_DB:-loadlane}
+      REDIS_URL: redis://valkey:6379
+      S3_ENDPOINT: http://seaweedfs:8333
+      API_HOST: 0.0.0.0
+      API_PORT: "4000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      valkey:
+        condition: service_healthy
+      seaweedfs:
+        condition: service_healthy
+
+  web:
+    build:
+      context: ..
+      dockerfile: infra/docker/Dockerfile
+      target: web
+    restart: unless-stopped
+    env_file: ../.env.production
+    environment:
+      API_URL: http://api:4000
+      REDIS_URL: redis://valkey:6379
+    depends_on:
+      - api
+
+  worker:
+    build:
+      context: ..
+      dockerfile: infra/docker/Dockerfile
+      target: worker
+    restart: unless-stopped
+    env_file: ../.env.production
+    environment:
+      APP_DATABASE_URL: postgres://loadlane_app:${APP_DB_PASSWORD}@postgres:5432/${POSTGRES_DB:-loadlane}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+volumes:
+  postgres-data:
+  valkey-data:
+  seaweedfs-data:
+  caddy-data:
+  caddy-config:
