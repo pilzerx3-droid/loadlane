@@ -85,9 +85,24 @@ export function GuidedTour({ steps }: { steps: TourStep[] }) {
   }, []);
 
   const step = steps[state.index];
+  const stepHref = step?.href;
+  const stepTarget = step?.target;
+  const onPage = stepHref !== undefined && pathname === stepHref;
+
+  // Mark the field the step asks for, while the person is on that page.
+  useEffect(() => {
+    if (!state.active || !onPage || stepTarget === undefined) return;
+    const found = Array.from(document.querySelectorAll<HTMLElement>(stepTarget));
+    for (const element of found) element.classList.add("tour-highlight");
+    found[0]?.scrollIntoView({ block: "center", behavior: "smooth" });
+    return () => {
+      for (const element of found) element.classList.remove("tour-highlight");
+    };
+  }, [state.active, state.index, onPage, stepTarget]);
+
   if (!state.active || !step) return null;
   const last = state.index === steps.length - 1;
-  const here = step.href !== undefined && pathname === step.href;
+  const here = onPage;
   const percent = Math.round((state.index / (steps.length - 1)) * 100);
 
   return (

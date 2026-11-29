@@ -1,4 +1,4 @@
-﻿export interface TourStep {
+export interface TourStep {
   title: string;
   /** One or two short sentences. */
   text: string;
@@ -7,6 +7,10 @@
   action?: string;
   /** The permission needed to use the step's page. Without one, everyone gets it. */
   requires?: string;
+  /** CSS selector of the field(s) to highlight on the step's page. */
+  target?: string;
+  /** What to do there, shown once the person is on the page. */
+  where?: string;
 }
 
 /** The guided tour: the first steps that run every part of Loadlane once, in the order a shipment goes through it. */
@@ -19,6 +23,8 @@ export const TOUR_STEPS: readonly TourStep[] = [
     title: "Add a customer",
     text: "Who do you ship for? Create one customer. A name is enough.",
     href: "/customers/new",
+    target: "#name",
+    where: "Type the company name in the highlighted field, then press Add customer.",
     action: "Add a customer",
     requires: "customer:manage",
   },
@@ -26,6 +32,8 @@ export const TOUR_STEPS: readonly TourStep[] = [
     title: "Add a carrier",
     text: "Who hauls the freight? Create one carrier. A name is enough.",
     href: "/carriers/new",
+    target: "#name",
+    where: "Type the company name in the highlighted field, then press Add carrier.",
     action: "Add a carrier",
     requires: "carrier:manage",
   },
@@ -33,6 +41,9 @@ export const TOUR_STEPS: readonly TourStep[] = [
     title: "Add two locations",
     text: "Create a pickup place and a delivery place with their addresses.",
     href: "/locations/new",
+    target: "#name, #addressLine1, #city, #state, #postalCode",
+    where:
+      "Fill in the highlighted fields, then press Add location. Do this twice: a pickup place and a delivery place.",
     action: "Add a location",
     requires: "location:manage",
   },
@@ -40,6 +51,8 @@ export const TOUR_STEPS: readonly TourStep[] = [
     title: "Create a transport",
     text: "Three short steps: the order, the stops, the cargo. A bar shows what is still missing.",
     href: "/transports/new",
+    target: "#customerId",
+    where: "Start by choosing the customer in the highlighted field, then press Next in the form.",
     action: "New transport",
     requires: "transport:manage",
   },
@@ -54,6 +67,8 @@ export const TOUR_STEPS: readonly TourStep[] = [
     title: "Calculate a price",
     text: "Enter the costs, choose margin or markup, and Loadlane freezes the price. Then turn it into a quote.",
     href: "/calculations/new",
+    target: "#calc-name",
+    where: "Type a name in the highlighted field, then press Next in the form.",
     action: "New calculation",
     requires: "calculation:manage",
   },

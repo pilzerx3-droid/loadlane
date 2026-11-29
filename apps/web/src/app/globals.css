@@ -32,3 +32,20 @@
     }
   }
 }
+
+/* The guided tour marks the field a step asks for. */
+.tour-highlight {
+  outline: 3px solid var(--color-accent);
+  outline-offset: 3px;
+  animation: tour-pulse 1.6s ease-in-out infinite;
+}
+@keyframes tour-pulse {
+  50% {
+    outline-offset: 6px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tour-highlight {
+    animation: none;
+  }
+}
