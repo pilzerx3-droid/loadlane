@@ -1,9 +1,10 @@
-"use client";
+﻿"use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { Button, Card, Input } from "@loadlane/ui";
 import { createTenderAction, type CreateTenderState } from "../app/spot-actions";
 import { Notice } from "./notices";
+import { Wizard, type Requirement } from "./wizard";
 
 const MAIL_LABELS = {
   sent: "E-mail sent",
@@ -30,6 +31,8 @@ export function SpotNewForm({
   defaultDeadline: string;
 }) {
   const [state, action, pending] = useActionState(createTenderAction, {} as CreateTenderState);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [deadline, setDeadline] = useState(defaultDeadline);
 
   if (state.links && state.tenderId) {
     return (
@@ -73,77 +76,121 @@ export function SpotNewForm({
     );
   }
 
+  const requirements: Requirement[] = [
+    { label: "at least one carrier", done: selected.length > 0 },
+    { label: "the bid deadline", done: deadline !== "" },
+  ];
+
   return (
     <form action={action} className="space-y-5">
       <input type="hidden" name="transportId" value={transportId} />
       {state.message ? <Notice>{state.message}</Notice> : null}
-      <Card className="space-y-4 p-5">
-        <p className="text-sm">
-          Offering transport <span className="font-semibold">{transportReference}</span> to the
-          carriers you choose. Nothing is awarded automatically: you compare the bids and decide.
-        </p>
-        <div>
-          <p className="mb-1 text-[13px] font-semibold">Carriers to invite</p>
-          {carriers.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              No carriers yet.{" "}
-              <a href="/carriers/new" className="underline">
-                Add a carrier
-              </a>
-            </p>
-          ) : (
-            <ul className="grid gap-1.5 sm:grid-cols-2">
-              {carriers.map((carrier) => (
-                <li key={carrier.id}>
-                  <label className="flex items-center gap-2 text-sm">
-                    <input type="checkbox" name="carrierId" value={carrier.id} />
-                    {carrier.name}
+      <Wizard
+        pending={pending}
+        errorSignal={state}
+        requirements={requirements}
+        submitLabel="Create offer"
+        pendingLabel="Creating…"
+        cancelHref="/spot"
+        steps={[
+          {
+            id: "carriers",
+            title: "Carriers",
+            hint: `Offering transport ${transportReference}. Choose who may bid. Nothing is awarded automatically.`,
+            done: selected.length > 0,
+            children: (
+              <Card className="space-y-4 p-5">
+                {carriers.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">
+                    No carriers yet.{" "}
+                    <a href="/carriers/new" className="underline">
+                      Add a carrier
+                    </a>
+                  </p>
+                ) : (
+                  <ul className="grid gap-1.5 sm:grid-cols-2">
+                    {carriers.map((carrier) => (
+                      <li key={carrier.id}>
+                        <label className="flex items-center gap-2 text-sm">
+                          <input
+                            type="checkbox"
+                            name="carrierId"
+                            value={carrier.id}
+                            checked={selected.includes(carrier.id)}
+                            onChange={(event) =>
+                              setSelected((current) =>
+                                event.target.checked
+                                  ? [...current, carrier.id]
+                                  : current.filter((id) => id !== carrier.id),
+                              )
+                            }
+                          />
+                          {carrier.name}
+                        </label>
+                        <input
+                          type="hidden"
+                          name="carrierName"
+                          value={`${carrier.id}|${carrier.name}`}
+                        />
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </Card>
+            ),
+          },
+          {
+            id: "terms",
+            title: "Terms",
+            hint: "When bids are due, and what you would like to pay.",
+            done: deadline !== "",
+            children: (
+              <Card className="space-y-4 p-5">
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="spot-deadline" className="mb-1 block text-[13px] font-semibold">
+                      Bids due by (your time zone)
+                    </label>
+                    <Input
+                      id="spot-deadline"
+                      name="responseDeadline"
+                      type="datetime-local"
+                      value={deadline}
+                      onChange={(event) => setDeadline(event.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="spot-target" className="mb-1 block text-[13px] font-semibold">
+                      Your target price (optional, never shown to carriers)
+                    </label>
+                    <Input
+                      id="spot-target"
+                      name="targetPrice"
+                      inputMode="decimal"
+                      placeholder="$ 0.00"
+                    />
+                  </div>
+                </div>
+                <label className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" name="sendEmail" />
+                  E-mail each carrier its link (to the contact address stored on the carrier)
+                </label>
+                <div>
+                  <label htmlFor="spot-notes" className="mb-1 block text-[13px] font-semibold">
+                    Internal notes (optional)
                   </label>
-                  <input type="hidden" name="carrierName" value={`${carrier.id}|${carrier.name}`} />
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-        <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" name="sendEmail" />
-          E-mail each carrier its link (to the contact address stored on the carrier)
-        </label>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <label htmlFor="spot-deadline" className="mb-1 block text-[13px] font-semibold">
-              Bids due by (your time zone)
-            </label>
-            <Input
-              id="spot-deadline"
-              name="responseDeadline"
-              type="datetime-local"
-              required
-              defaultValue={defaultDeadline}
-            />
-          </div>
-          <div>
-            <label htmlFor="spot-target" className="mb-1 block text-[13px] font-semibold">
-              Your target price (optional, never shown to carriers)
-            </label>
-            <Input id="spot-target" name="targetPrice" inputMode="decimal" placeholder="$ 0.00" />
-          </div>
-        </div>
-        <div>
-          <label htmlFor="spot-notes" className="mb-1 block text-[13px] font-semibold">
-            Internal notes (optional)
-          </label>
-          <textarea
-            id="spot-notes"
-            name="notes"
-            rows={2}
-            className="w-full rounded-control border border-border bg-card px-3 py-2 text-sm"
-          />
-        </div>
-      </Card>
-      <Button type="submit" variant="solid" disabled={pending || carriers.length === 0}>
-        {pending ? "Creating…" : "Create offer"}
-      </Button>
+                  <textarea
+                    id="spot-notes"
+                    name="notes"
+                    rows={2}
+                    className="w-full rounded-control border border-border bg-card px-3 py-2 text-sm"
+                  />
+                </div>
+              </Card>
+            ),
+          },
+        ]}
+      />
     </form>
   );
 }

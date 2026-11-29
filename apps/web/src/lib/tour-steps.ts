@@ -1,4 +1,4 @@
-export interface TourStep {
+﻿export interface TourStep {
   title: string;
   /** One or two short sentences. */
   text: string;
@@ -9,56 +9,62 @@ export interface TourStep {
   requires?: string;
 }
 
-/** The guided tour: what Loadlane does, in the order a first shipment goes through it. */
+/** The guided tour: the first steps that run every part of Loadlane once, in the order a shipment goes through it. */
 export const TOUR_STEPS: readonly TourStep[] = [
   {
     title: "Welcome to Loadlane",
-    text: "Loadlane has three parts: see your transports, calculate prices, and offer freight to carriers. This tour takes about two minutes.",
+    text: "Eight short steps take you through everything once: partners, a transport, tracking, a price and a spot offer. The tour stays with you while you click around. Skip it any time.",
   },
   {
-    title: "1. Your partners and places",
-    text: "Add the customers you ship for, the carriers who haul, and the locations you load at.",
-    href: "/customers",
-    action: "Open customers",
-    requires: "customer:read",
+    title: "Add a customer",
+    text: "Who do you ship for? Create one customer. A name is enough.",
+    href: "/customers/new",
+    action: "Add a customer",
+    requires: "customer:manage",
   },
   {
-    title: "2. Create a transport",
-    text: "Pick customer, carrier and two locations. The times are suggested for you. Change what is wrong and save.",
+    title: "Add a carrier",
+    text: "Who hauls the freight? Create one carrier. A name is enough.",
+    href: "/carriers/new",
+    action: "Add a carrier",
+    requires: "carrier:manage",
+  },
+  {
+    title: "Add two locations",
+    text: "Create a pickup place and a delivery place with their addresses.",
+    href: "/locations/new",
+    action: "Add a location",
+    requires: "location:manage",
+  },
+  {
+    title: "Create a transport",
+    text: "Three short steps: the order, the stops, the cargo. A bar shows what is still missing.",
     href: "/transports/new",
     action: "New transport",
     requires: "transport:manage",
   },
   {
-    title: "3. Follow it",
-    text: "Send the driver a link. They agree to share their position first. You see the last position with its time on the map.",
+    title: "Follow it on the map",
+    text: "Open the transport and send the driver a link. The driver agrees to share their position first. You see the last position with its time.",
     href: "/map",
     action: "Open the map",
     requires: "transport:read",
   },
   {
-    title: "4. Calculate and quote",
-    text: "Enter the costs, choose a margin or markup, and Loadlane freezes the price. Turn it into a quote for your customer.",
+    title: "Calculate a price",
+    text: "Enter the costs, choose margin or markup, and Loadlane freezes the price. Then turn it into a quote.",
     href: "/calculations/new",
     action: "New calculation",
     requires: "calculation:manage",
   },
   {
-    title: "5. Offer freight to carriers",
+    title: "Offer it to carriers",
     text: "Invite carriers to bid on a transport. You compare the bids and decide. Nothing is awarded automatically.",
     href: "/spot",
     action: "Open spot freight",
     requires: "spot:read",
   },
-  {
-    title: "6. Connect your systems",
-    text: "ERP, TMS or middleware can create transports through the API and get status updates by webhook.",
-    href: "/integrations",
-    action: "Open integrations",
-    requires: "integration:manage",
-  },
 ];
-
 /** The steps a person can use, based on their permissions. Message-only steps are always kept. */
 export function stepsFor(permissions: readonly string[]): TourStep[] {
   const granted = new Set(permissions);

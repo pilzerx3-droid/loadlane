@@ -1,8 +1,7 @@
-import { redirect } from "next/navigation";
+﻿import { redirect } from "next/navigation";
 import { Badge, Card, CardDescription, CardHeader, CardTitle, PageHeader } from "@loadlane/ui";
 import { AppShell } from "../components/app-shell";
-import { GuidedTour } from "../components/guided-tour";
-import { stepsFor } from "../lib/tour-steps";
+import { TourButton } from "../components/guided-tour";
 import { Dashboard, summarySchema, type CommercialCounts } from "../components/dashboard";
 import { quoteListSchema } from "../lib/quotes";
 import { tenderListSchema } from "../lib/spot";
@@ -85,7 +84,7 @@ export default async function OverviewPage({
       <PageHeader
         title={`Welcome, ${firstName}`}
         description={viewer.active.name}
-        actions={<GuidedTour steps={stepsFor(viewer.active.permissions)} />}
+        actions={<TourButton />}
       />
       {sample === "not_empty" ? (
         <div className="mb-4">

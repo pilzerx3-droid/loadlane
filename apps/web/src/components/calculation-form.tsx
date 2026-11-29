@@ -16,6 +16,7 @@ import {
 } from "../lib/calculation-form";
 import { CalculationTariffPanel, type TariffOption } from "./calculation-tariff-panel";
 import { Notice } from "./notices";
+import { Wizard, type Requirement } from "./wizard";
 import { PriceSummary } from "./price-summary";
 
 export interface CustomerOption {
@@ -46,46 +47,45 @@ export function CalculationForm({
   const valueLabel =
     values.mode === "markup" || values.mode === "margin" ? "Percentage" : "Amount in dollars";
 
-  return (
-    <form action={action} className="space-y-5">
-      <input type="hidden" name="payload" value={JSON.stringify(values)} />
-      {state.message ? <Notice>{state.message}</Notice> : null}
-
-      <Card className="space-y-4 p-5">
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <label htmlFor="calc-name" className="mb-1 block text-[13px] font-semibold">
-              Name
-            </label>
-            <Input
-              id="calc-name"
-              value={values.name}
-              onChange={(event) => set({ name: event.target.value })}
-              placeholder="Dallas, TX to Houston, TX"
-              aria-invalid={errors["name"] ? true : undefined}
-            />
-            {errors["name"] ? <p className="mt-1 text-xs text-danger">{errors["name"]}</p> : null}
-          </div>
-          <div>
-            <label htmlFor="calc-customer" className="mb-1 block text-[13px] font-semibold">
-              Customer (optional)
-            </label>
-            <NativeSelect
-              id="calc-customer"
-              value={values.customerId}
-              onChange={(event) => set({ customerId: event.target.value })}
-            >
-              <option value="">No customer</option>
-              {customers.map((customer) => (
-                <option key={customer.id} value={customer.id}>
-                  {customer.label}
-                </option>
-              ))}
-            </NativeSelect>
-          </div>
+  const basicsStep = (
+    <Card className="space-y-4 p-5">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div>
+          <label htmlFor="calc-name" className="mb-1 block text-[13px] font-semibold">
+            Name
+          </label>
+          <Input
+            id="calc-name"
+            value={values.name}
+            onChange={(event) => set({ name: event.target.value })}
+            placeholder="Dallas, TX to Houston, TX"
+            aria-invalid={errors["name"] ? true : undefined}
+          />
+          {errors["name"] ? <p className="mt-1 text-xs text-danger">{errors["name"]}</p> : null}
         </div>
-      </Card>
+        <div>
+          <label htmlFor="calc-customer" className="mb-1 block text-[13px] font-semibold">
+            Customer (optional)
+          </label>
+          <NativeSelect
+            id="calc-customer"
+            value={values.customerId}
+            onChange={(event) => set({ customerId: event.target.value })}
+          >
+            <option value="">No customer</option>
+            {customers.map((customer) => (
+              <option key={customer.id} value={customer.id}>
+                {customer.label}
+              </option>
+            ))}
+          </NativeSelect>
+        </div>
+      </div>
+    </Card>
+  );
 
+  const costsStep = (
+    <div className="space-y-5">
       <CalculationTariffPanel
         tariffs={tariffs}
         onFill={(fill) => {
@@ -174,7 +174,11 @@ export function CalculationForm({
           <Plus aria-hidden="true" /> Add cost line
         </Button>
       </Card>
+    </div>
+  );
 
+  const priceStep = (
+    <div className="space-y-5">
       <Card className="space-y-3 p-5">
         <h2 className="text-base font-semibold">Selling price</h2>
         <p className="text-sm text-muted-foreground">
@@ -229,10 +233,58 @@ export function CalculationForm({
           The result appears here as soon as every field is filled in correctly.
         </Card>
       )}
+    </div>
+  );
 
-      <Button type="submit" variant="solid" disabled={pending || !built.ok}>
-        {pending ? "Saving…" : "Save calculation"}
-      </Button>
+  const filledLines = values.lines.filter(
+    (line) => line.label.trim() !== "" && line.amount.trim() !== "",
+  );
+  const requirements: Requirement[] = [
+    { label: "a name", done: values.name.trim() !== "" },
+    { label: "at least one cost line", done: filledLines.length > 0 },
+    { label: "the price percentage or amount", done: values.value.trim() !== "" },
+  ];
+  const hasError = (test: (key: string) => boolean) => Object.keys(errors).some(test);
+
+  return (
+    <form action={action} className="space-y-5">
+      <input type="hidden" name="payload" value={JSON.stringify(values)} />
+      {state.message ? <Notice>{state.message}</Notice> : null}
+      <Wizard
+        pending={pending}
+        errorSignal={state}
+        disableSubmit={!built.ok}
+        requirements={requirements}
+        submitLabel="Save calculation"
+        pendingLabel="Saving…"
+        cancelHref="/calculations"
+        steps={[
+          {
+            id: "basics",
+            title: "Name",
+            hint: "Give the calculation a name, for example the lane. A customer is optional.",
+            done: requirements[0]?.done === true,
+            hasError: hasError((key) => key === "name"),
+            children: basicsStep,
+          },
+          {
+            id: "costs",
+            title: "Costs",
+            hint: "What does this transport cost you? Add one line per cost, or fill them from a tariff.",
+            done: requirements[1]?.done === true,
+            hasError: hasError((key) => key.startsWith("lines")),
+            children: costsStep,
+          },
+          {
+            id: "price",
+            title: "Price",
+            hint: "Choose how the selling price is set. The result is calculated live.",
+            done: requirements[2]?.done === true,
+            hasError: hasError((key) => key === "value"),
+            children: priceStep,
+          },
+        ]}
+      />
     </form>
   );
 }

@@ -97,18 +97,19 @@ describe("tour steps", () => {
     expect(none).toHaveLength(1);
     expect(none[0]?.href).toBeUndefined();
     expect(stepsFor(["transport:read"]).map((step) => step.href)).toContain("/map");
-    expect(stepsFor(["transport:read"]).map((step) => step.href)).not.toContain("/integrations");
+    expect(stepsFor(["transport:read"]).map((step) => step.href)).not.toContain("/spot");
   });
 
   it("links every step to a page that exists in the navigation or the forms", () => {
     const hrefs = TOUR_STEPS.flatMap((step) => (step.href ? [step.href] : []));
     expect(hrefs).toEqual([
-      "/customers",
+      "/customers/new",
+      "/carriers/new",
+      "/locations/new",
       "/transports/new",
       "/map",
       "/calculations/new",
       "/spot",
-      "/integrations",
     ]);
   });
 });
