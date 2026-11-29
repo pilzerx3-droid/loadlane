@@ -19,6 +19,11 @@ export interface TransportFormValues {
   notes: string;
   /** Set when the transport is made from an accepted quote (a hidden field of the form). */
   quoteId: string;
+  /** Kind of vehicle or container; empty when not set (ADR 0025). */
+  equipment: string;
+  transportMode: string;
+  /** For example TLDE02. Fills equipment and mode. */
+  freightCode: string;
   stops: StopValues[];
 }
 
@@ -83,6 +88,9 @@ export function emptyTransportForm(now: Date = new Date()): TransportFormValues 
     pieces: "",
     notes: "",
     quoteId: "",
+    equipment: "",
+    transportMode: "",
+    freightCode: "",
     stops: suggestedStops(now),
   };
 }
@@ -117,6 +125,9 @@ export function parseTransportForm(formData: FormData): TransportFormValues {
     pieces: text(formData, "pieces"),
     notes: text(formData, "notes"),
     quoteId: text(formData, "quoteId"),
+    equipment: text(formData, "equipment"),
+    transportMode: text(formData, "transportMode"),
+    freightCode: text(formData, "freightCode").toUpperCase(),
     stops,
   };
 }
@@ -179,6 +190,9 @@ export function buildTransportInput(
       weightLb,
       pieces,
       notes: values.notes,
+      equipment: values.equipment === "" ? null : values.equipment,
+      transportMode: values.transportMode === "" ? null : values.transportMode,
+      freightCode: values.freightCode === "" ? null : values.freightCode,
       ...(values.quoteId === "" ? {} : { quoteId: values.quoteId }),
       stops,
     },

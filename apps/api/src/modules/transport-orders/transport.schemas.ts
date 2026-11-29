@@ -1,4 +1,9 @@
-import { ALERT_CONDITIONS, TRANSPORT_STATUSES } from "@loadlane/shared";
+import {
+  ALERT_CONDITIONS,
+  EQUIPMENT_TYPES,
+  TRANSPORT_MODES,
+  TRANSPORT_STATUSES,
+} from "@loadlane/shared";
 import { z } from "zod";
 import { optionalText } from "../../platform/directory-http.ts";
 
@@ -38,6 +43,9 @@ const stopsSchema = z
       });
   });
 
+const equipmentSchema = z.enum(EQUIPMENT_TYPES);
+const modeSchema = z.enum(TRANSPORT_MODES);
+
 const positiveNumber = (max: number) => z.number().positive().max(max).multipleOf(0.01);
 
 const transportFields = {
@@ -48,6 +56,25 @@ const transportFields = {
   weightLb: positiveNumber(1_000_000).nullable().optional().describe("Total weight in pounds"),
   pieces: z.number().int().positive().max(1_000_000).nullable().optional(),
   notes: optionalText(2000),
+  equipment: equipmentSchema
+    .nullable()
+    .optional()
+    .describe(
+      "Kind of vehicle or container: tank_container, tank_truck, packaged_truck, container, air_cargo",
+    ),
+  transportMode: modeSchema
+    .nullable()
+    .optional()
+    .describe("rail, road, combined (road and rail) or air"),
+  freightCode: z
+    .string()
+    .trim()
+    .max(6)
+    .nullable()
+    .optional()
+    .describe(
+      "Short code: 2 letters equipment, 2 letters country, 2 digits mode, for example TLDE02 (tank container, Germany, road). Fills equipment and transportMode.",
+    ),
   stops: stopsSchema,
 };
 
@@ -81,7 +108,7 @@ export const transportListQuerySchema = z.object({
     .min(1)
     .max(100)
     .optional()
-    .describe("Transport number (LL-123), references, customer or carrier name"),
+    .describe("Transport number (LL-123), references, freight code, customer or carrier name"),
   status: z
     .string()
     .optional()
@@ -90,6 +117,8 @@ export const transportListQuerySchema = z.object({
     .describe("Comma-separated statuses"),
   customerId: z.uuid().optional(),
   carrierId: z.uuid().optional(),
+  equipment: equipmentSchema.optional(),
+  transportMode: modeSchema.optional(),
   pickupFrom: dateTime.optional().describe("First pickup window starts at or after this time"),
   pickupTo: dateTime.optional().describe("First pickup window starts before this time"),
 });
@@ -110,6 +139,9 @@ export const transportListItemSchema = z.object({
   carrier: z.object({ id: z.uuid(), name: z.string() }).nullable(),
   customerReference: z.string().nullable(),
   purchaseOrder: z.string().nullable(),
+  equipment: equipmentSchema.nullable(),
+  transportMode: modeSchema.nullable(),
+  freightCode: z.string().nullable(),
   origin: place,
   destination: place,
   createdAt: z.iso.datetime(),
@@ -134,6 +166,9 @@ export const transportDetailSchema = z.object({
   weightLb: z.number().nullable(),
   pieces: z.number().int().nullable(),
   notes: z.string().nullable(),
+  equipment: equipmentSchema.nullable(),
+  transportMode: modeSchema.nullable(),
+  freightCode: z.string().nullable().describe("For example TLDE02"),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
   lastPosition: z

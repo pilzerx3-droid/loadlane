@@ -99,6 +99,9 @@ export async function createSampleShipment(
       pieces: "12",
       notes: `${SAMPLE_PREFIX}shipment from the guided tour`,
       quoteId: "",
+      equipment: "",
+      transportMode: "",
+      freightCode: "PTUS02",
       stops: [
         { ...pickup, locationId: pickupPlace },
         { ...delivery, locationId: deliveryPlace },

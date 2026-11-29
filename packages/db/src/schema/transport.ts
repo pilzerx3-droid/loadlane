@@ -72,6 +72,11 @@ export const transport = pgTable(
     weightLb: numeric("weight_lb", { precision: 12, scale: 2 }),
     pieces: integer("pieces"),
     notes: text("notes"),
+    /** How the freight moves (ADR 0025). Values mirror EQUIPMENT_TYPES and TRANSPORT_MODES in packages/shared. */
+    equipment: text("equipment"),
+    transportMode: text("transport_mode"),
+    /** A code such as TLDE02: equipment, country and mode. Optional; equipment and mode follow it. */
+    freightCode: text("freight_code"),
     createdByUserId: uuid("created_by_user_id")
       .notNull()
       .references(() => appUser.id),
@@ -93,6 +98,18 @@ export const transport = pgTable(
     }),
     check("transport_weight_positive", sql`${t.weightLb} IS NULL OR ${t.weightLb} > 0`),
     check("transport_pieces_positive", sql`${t.pieces} IS NULL OR ${t.pieces} > 0`),
+    check(
+      "transport_equipment_known",
+      sql`${t.equipment} IS NULL OR ${t.equipment} IN ('tank_container', 'tank_truck', 'packaged_truck', 'container', 'air_cargo')`,
+    ),
+    check(
+      "transport_mode_known",
+      sql`${t.transportMode} IS NULL OR ${t.transportMode} IN ('rail', 'road', 'combined', 'air')`,
+    ),
+    check(
+      "transport_freight_code_format",
+      sql`${t.freightCode} IS NULL OR ${t.freightCode} ~ '^[A-Z]{2}[A-Z]{2}[0-9]{2}$'`,
+    ),
     // Mirrors STATUSES_REQUIRING_CARRIER in packages/shared.
     check(
       "transport_carrier_required",

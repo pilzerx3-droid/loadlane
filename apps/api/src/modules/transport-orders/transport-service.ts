@@ -5,8 +5,11 @@ import {
   canTransition,
   etaIsCurrent,
   nextTransportStatuses,
+  resolveFreight,
   STATUSES_REQUIRING_CARRIER,
   TRANSPORT_STATUSES,
+  type EquipmentType,
+  type TransportMode,
   type TransportStatus,
 } from "@loadlane/shared";
 import type pg from "pg";
@@ -82,12 +85,14 @@ export class TransportService {
       add("t.status = ANY(?::transport_status[])", query.status);
     if (query.customerId) add("t.customer_id = ?", query.customerId);
     if (query.carrierId) add("t.carrier_id = ?", query.carrierId);
+    if (query.equipment) add("t.equipment = ?", query.equipment);
+    if (query.transportMode) add("t.transport_mode = ?", query.transportMode);
     if (query.pickupFrom) add("o.window_start >= ?", query.pickupFrom);
     if (query.pickupTo) add("o.window_start < ?", query.pickupTo);
     if (query.q) {
       const number = parseTransportNumber(query.q);
       params.push(likePattern(query.q));
-      const text = `(t.customer_reference ILIKE $${params.length} OR t.purchase_order ILIKE $${params.length} OR c.name ILIKE $${params.length} OR ca.name ILIKE $${params.length})`;
+      const text = `(t.customer_reference ILIKE $${params.length} OR t.purchase_order ILIKE $${params.length} OR t.freight_code ILIKE $${params.length} OR c.name ILIKE $${params.length} OR ca.name ILIKE $${params.length})`;
       if (number === undefined) conditions.push(text);
       else {
         params.push(number);
@@ -103,6 +108,7 @@ export class TransportService {
       );
       const rows = await client.query<Row>(
         `SELECT t.id, t.number, t.status, t.customer_reference, t.purchase_order, t.created_at,
+                t.equipment, t.transport_mode, t.freight_code,
                 c.id AS customer_id, c.name AS customer_name, ca.id AS carrier_id, ca.name AS carrier_name,
                 ol.city AS origin_city, ol.state AS origin_state, ol.timezone AS origin_timezone, o.window_start AS origin_start,
                 dl.city AS destination_city, dl.state AS destination_state, dl.timezone AS destination_timezone, d.window_start AS destination_start
@@ -124,6 +130,9 @@ export class TransportService {
               : { id: row["carrier_id"] as string, name: row["carrier_name"] as string },
           customerReference: row["customer_reference"] as string | null,
           purchaseOrder: row["purchase_order"] as string | null,
+          equipment: row["equipment"] as EquipmentType | null,
+          transportMode: row["transport_mode"] as TransportMode | null,
+          freightCode: row["freight_code"] as string | null,
           origin: {
             city: row["origin_city"] as string,
             state: row["origin_state"] as string,
@@ -275,6 +284,7 @@ export class TransportService {
   ): Promise<TransportDetail> {
     {
       await this.checkReferences(client, input.customerId, input.carrierId, input.stops);
+      const freight = this.freightOf(input);
 
       // Take the next number. The row lock makes parallel creations wait, so numbers are gapless per organization.
       const counter = await client.query<{ last_number: number }>(
@@ -286,8 +296,8 @@ export class TransportService {
       const number = counter.rows[0]?.last_number ?? 1;
 
       const created = await client.query<{ id: string }>(
-        `INSERT INTO transport (organization_id, number, customer_id, carrier_id, customer_reference, purchase_order, weight_lb, pieces, notes, created_by_user_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
+        `INSERT INTO transport (organization_id, number, customer_id, carrier_id, customer_reference, purchase_order, weight_lb, pieces, notes, equipment, transport_mode, freight_code, created_by_user_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING id`,
         [
           context.organizationId,
           number,
@@ -298,6 +308,9 @@ export class TransportService {
           input.weightLb ?? null,
           input.pieces ?? null,
           input.notes ?? null,
+          freight.equipment,
+          freight.transportMode,
+          freight.freightCode,
           context.userId,
         ],
       );
@@ -364,7 +377,7 @@ export class TransportService {
   ): Promise<TransportDetail> {
     return withTenant(this.pool, this.tenant(context), async ({ client }) => {
       const current = await client.query<Row>(
-        "SELECT status, carrier_id, customer_id FROM transport WHERE id = $1 FOR UPDATE",
+        "SELECT status, carrier_id, customer_id, equipment, transport_mode, freight_code FROM transport WHERE id = $1 FOR UPDATE",
         [id],
       );
       const row = current.rows[0];
@@ -402,6 +415,34 @@ export class TransportService {
       if (patch.weightLb !== undefined) columns.push(["weight_lb", patch.weightLb]);
       if (patch.pieces !== undefined) columns.push(["pieces", patch.pieces]);
       if (patch.notes !== undefined) columns.push(["notes", patch.notes]);
+      if (
+        patch.equipment !== undefined ||
+        patch.transportMode !== undefined ||
+        patch.freightCode !== undefined
+      ) {
+        // A new code decides equipment and mode; without one, the stored code must still agree.
+        const freight = this.freightOf({
+          equipment:
+            patch.equipment === undefined
+              ? patch.freightCode
+                ? null
+                : (row["equipment"] as EquipmentType | null)
+              : patch.equipment,
+          transportMode:
+            patch.transportMode === undefined
+              ? patch.freightCode
+                ? null
+                : (row["transport_mode"] as TransportMode | null)
+              : patch.transportMode,
+          freightCode:
+            patch.freightCode === undefined
+              ? (row["freight_code"] as string | null)
+              : patch.freightCode,
+        });
+        columns.push(["equipment", freight.equipment]);
+        columns.push(["transport_mode", freight.transportMode]);
+        columns.push(["freight_code", freight.freightCode]);
+      }
       if (columns.length > 0) {
         await client.query(
           `UPDATE transport SET ${columns.map(([name], index) => `${name} = $${index + 2}`).join(", ")} WHERE id = $1`,
@@ -465,6 +506,25 @@ export class TransportService {
       if (!detail) throw new NotFoundException();
       return detail;
     });
+  }
+
+  /** Equipment, mode and code of a transport, made consistent or rejected with field errors. */
+  private freightOf(fields: {
+    equipment?: EquipmentType | null | undefined;
+    transportMode?: TransportMode | null | undefined;
+    freightCode?: string | null | undefined;
+  }): {
+    equipment: EquipmentType | null;
+    transportMode: TransportMode | null;
+    freightCode: string | null;
+  } {
+    const resolved = resolveFreight(fields);
+    if (!resolved.ok) {
+      throw new ValidationFailedError(
+        resolved.errors.map((error) => ({ ...error, code: "invalid_value" })),
+      );
+    }
+    return resolved;
   }
 
   private tenant(context: TransportContext) {
@@ -570,6 +630,9 @@ export class TransportService {
       weightLb: row["weight_lb"] === null ? null : Number(row["weight_lb"]),
       pieces: row["pieces"] as number | null,
       notes: row["notes"] as string | null,
+      equipment: row["equipment"] as EquipmentType | null,
+      transportMode: row["transport_mode"] as TransportMode | null,
+      freightCode: row["freight_code"] as string | null,
       createdAt: (row["created_at"] as Date).toISOString(),
       updatedAt: (row["updated_at"] as Date).toISOString(),
       lastPosition: last

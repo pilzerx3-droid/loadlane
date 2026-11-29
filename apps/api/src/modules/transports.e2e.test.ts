@@ -629,3 +629,80 @@ describe("summary", () => {
     expect((await api.call("/v1/transports/summary", carrierUser.as)).status).toBe(403);
   });
 });
+
+describe("how the freight moves", () => {
+  it("fills equipment and mode from a freight code and returns all three", async () => {
+    const w = await workspace();
+    const created = await createTransport(w, { freightCode: "tlde02" });
+    expect(created).toMatchObject({
+      freightCode: "TLDE02",
+      equipment: "tank_container",
+      transportMode: "road",
+    });
+    const list = await body(await api.call("/v1/transports?q=tlde02", w.as));
+    expect((list["items"] as Json[]).map((item) => item["id"])).toContain(created["id"]);
+    const filtered = await body(
+      await api.call("/v1/transports?equipment=tank_container&transportMode=road", w.as),
+    );
+    expect((filtered["items"] as Json[]).length).toBeGreaterThan(0);
+    const none = await body(await api.call("/v1/transports?transportMode=air", w.as));
+    expect(none["items"]).toEqual([]);
+  });
+
+  it("accepts equipment and mode without a code, and null for nothing", async () => {
+    const w = await workspace();
+    const created = await createTransport(w, {
+      equipment: "tank_container",
+      transportMode: "combined",
+    });
+    expect(created).toMatchObject({
+      equipment: "tank_container",
+      transportMode: "combined",
+      freightCode: null,
+    });
+    expect(await createTransport(w)).toMatchObject({
+      equipment: null,
+      transportMode: null,
+      freightCode: null,
+    });
+  });
+
+  it("rejects a malformed code, an unknown part, a mismatch and an impossible pair", async () => {
+    const w = await workspace();
+    for (const [extra, path] of [
+      [{ freightCode: "TLDE2" }, "freightCode"],
+      [{ freightCode: "ZZDE02" }, "freightCode"],
+      [{ freightCode: "TTDE04" }, "freightCode"],
+      [{ freightCode: "TLDE02", transportMode: "air" }, "transportMode"],
+      [{ equipment: "air_cargo", transportMode: "road" }, "transportMode"],
+    ] as [Json, string][]) {
+      const response = await api.call("/v1/transports", {
+        ...w.as,
+        json: transportInput(w, extra),
+      });
+      expect(response.status).toBe(400);
+      expect(JSON.stringify(await body(response))).toContain(path);
+    }
+  });
+
+  it("changes and clears the code on a transport that can still be edited", async () => {
+    const w = await workspace();
+    const id = String((await createTransport(w, { freightCode: "TLDE02" }))["id"]);
+    const patch = (json: Json) =>
+      api.call(`/v1/transports/${id}`, { ...w.as, method: "PATCH", json });
+    const changed = await patch({ freightCode: "CTUS03" });
+    expect(changed.status).toBe(200);
+    expect(await body(changed)).toMatchObject({
+      equipment: "container",
+      transportMode: "combined",
+    });
+    // the stored code still decides: a mode that disagrees with it is refused
+    expect((await patch({ transportMode: "air" })).status).toBe(400);
+    const cleared = await patch({ freightCode: null, equipment: null, transportMode: null });
+    expect(await body(cleared)).toMatchObject({
+      freightCode: null,
+      equipment: null,
+      transportMode: null,
+    });
+  });
+});

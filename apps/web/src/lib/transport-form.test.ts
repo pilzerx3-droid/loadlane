@@ -111,6 +111,20 @@ describe("parseTransportForm", () => {
   });
 });
 
+describe("freight fields", () => {
+  it("sends the code in upper case and empty fields as null", () => {
+    const data = new FormData();
+    data.set("customerId", CUSTOMER);
+    data.set("freightCode", "tlde02");
+    data.set("equipment", "");
+    const values = parseTransportForm(data);
+    expect(values.freightCode).toBe("TLDE02");
+    const { input } = buildTransportInput({ ...filled(), ...values, stops: filled().stops }, zones);
+    expect(input).toMatchObject({ freightCode: "TLDE02", equipment: null, transportMode: null });
+    expect(buildTransportInput(filled(), zones).input).toMatchObject({ freightCode: null });
+  });
+});
+
 describe("buildTransportInput", () => {
   it("reads each stop's times in the time zone of its location", () => {
     const { input, errors } = buildTransportInput(filled(), zones);

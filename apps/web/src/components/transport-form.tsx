@@ -1,7 +1,18 @@
-﻿"use client";
+"use client";
 
 import { useActionState, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
+import {
+  composeFreightCode,
+  describeFreightCode,
+  EQUIPMENT_LABELS,
+  EQUIPMENT_MODES,
+  EQUIPMENT_TYPES,
+  isEquipmentType,
+  parseFreightCode,
+  TRANSPORT_MODE_LABELS,
+  TRANSPORT_MODES,
+} from "@loadlane/shared";
 import { Button, Card, FieldMessage, Input, Label, NativeSelect } from "@loadlane/ui";
 import { saveTransportAction, type TransportFormState } from "../app/transport-actions";
 import {
@@ -74,6 +85,46 @@ export function TransportForm({
   const [stops, setStops] = useState<StopValues[]>(state.values.stops);
   const [carrierId, setCarrierId] = useState(state.values.carrierId);
   const [customerId, setCustomerId] = useState(state.values.customerId);
+  const [equipment, setEquipment] = useState(state.values.equipment);
+  const [mode, setMode] = useState(state.values.transportMode);
+  const [freightCode, setFreightCode] = useState(state.values.freightCode);
+  const parsedCode = freightCode === "" ? undefined : parseFreightCode(freightCode);
+  const modeChoices = isEquipmentType(equipment) ? EQUIPMENT_MODES[equipment] : TRANSPORT_MODES;
+
+  // A code decides equipment and mode. Changing either by hand keeps the country and rebuilds the code.
+  const onCode = (value: string) => {
+    const upper = value.toUpperCase();
+    setFreightCode(upper);
+    const parsed = parseFreightCode(upper);
+    if (parsed.ok) {
+      setEquipment(parsed.equipment);
+      setMode(parsed.mode);
+    }
+  };
+  const onEquipment = (value: string) => {
+    setEquipment(value);
+    const allowed = isEquipmentType(value) ? EQUIPMENT_MODES[value] : TRANSPORT_MODES;
+    const nextMode = allowed.some((item) => item === mode) ? mode : "";
+    setMode(nextMode);
+    rebuildCode(value, nextMode);
+  };
+  const onMode = (value: string) => {
+    setMode(value);
+    rebuildCode(equipment, value);
+  };
+  const rebuildCode = (nextEquipment: string, nextMode: string) => {
+    const current = parseFreightCode(freightCode);
+    if (!current.ok) return;
+    const rebuilt =
+      isEquipmentType(nextEquipment) && TRANSPORT_MODES.some((item) => item === nextMode)
+        ? composeFreightCode(
+            nextEquipment,
+            current.country,
+            TRANSPORT_MODES.find((item) => item === nextMode) ?? "road",
+          )
+        : undefined;
+    setFreightCode(rebuilt ?? "");
+  };
   const [suggested, setSuggested] = useState<string | undefined>(undefined);
   const errors = state.errors;
   const v = state.values;
@@ -174,6 +225,68 @@ export function TransportForm({
             defaultValue={v.purchaseOrder}
             autoComplete="off"
           />
+        </Field>
+      </div>
+    </Card>
+  );
+
+  const freightStep = (
+    <Card className="space-y-5 p-5">
+      <Field
+        id="freightCode"
+        label="Freight code"
+        optional
+        error={
+          errors["freightCode"] ?? (parsedCode && !parsedCode.ok ? parsedCode.reason : undefined)
+        }
+        hint={
+          describeFreightCode(freightCode) ??
+          "Equipment, country and mode in one code, for example TLDE02. It fills the two fields below."
+        }
+      >
+        <Input
+          id="freightCode"
+          name="freightCode"
+          value={freightCode}
+          maxLength={6}
+          onChange={(event) => onCode(event.target.value)}
+          autoComplete="off"
+          className="font-mono uppercase"
+          placeholder="TLDE02"
+          aria-invalid={invalid("freightCode") ?? (parsedCode && !parsedCode.ok ? true : undefined)}
+          aria-describedby="freightCode-message"
+        />
+      </Field>
+      <div className="grid gap-5 sm:grid-cols-2">
+        <Field id="equipment" label="Equipment" optional error={errors["equipment"]}>
+          <NativeSelect
+            id="equipment"
+            name="equipment"
+            value={equipment}
+            onChange={(event) => onEquipment(event.target.value)}
+          >
+            <option value="">Not set</option>
+            {EQUIPMENT_TYPES.map((value) => (
+              <option key={value} value={value}>
+                {EQUIPMENT_LABELS[value]}
+              </option>
+            ))}
+          </NativeSelect>
+        </Field>
+        <Field id="transportMode" label="Mode" optional error={errors["transportMode"]}>
+          <NativeSelect
+            id="transportMode"
+            name="transportMode"
+            value={mode}
+            onChange={(event) => onMode(event.target.value)}
+          >
+            <option value="">Not set</option>
+            {modeChoices.map((value) => (
+              <option key={value} value={value}>
+                {TRANSPORT_MODE_LABELS[value]}
+              </option>
+            ))}
+          </NativeSelect>
         </Field>
       </div>
     </Card>
@@ -364,7 +477,12 @@ export function TransportForm({
             hasError: hasError(
               (key) => !key.startsWith("stops.") && !["weightLb", "pieces", "notes"].includes(key),
             ),
-            children: orderStep,
+            children: (
+              <div className="space-y-5">
+                {orderStep}
+                {freightStep}
+              </div>
+            ),
           },
           {
             id: "stops",

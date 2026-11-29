@@ -10,6 +10,9 @@ import type { TransportStatus } from "@loadlane/shared";
 // "[Demo]" so it can never be mistaken for real business data. It creates no driver positions, no
 // estimated arrivals and no integration results: those only exist when real sources send them.
 
+/** A mix of equipment and modes so the demo shows the freight codes (ADR 0025). */
+const DEMO_FREIGHT_CODES = ["PTUS02", "TLUS02", "TTUS02", "CTUS03"] as const;
+
 export const DEMO_PREFIX = "[Demo] ";
 
 export interface DemoTarget {
@@ -343,6 +346,7 @@ export async function seedDemo(pool: pg.Pool, target: DemoTarget): Promise<DemoS
       weightLb: item.weightLb,
       pieces: item.pieces,
       notes: `${DEMO_PREFIX}sample transport`,
+      freightCode: DEMO_FREIGHT_CODES[index % DEMO_FREIGHT_CODES.length] ?? null,
       stops: stops(item.from, item.to, item.pickupInHours, item.driveHours),
     });
     transportIds.push(created.id);

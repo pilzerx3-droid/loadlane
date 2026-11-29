@@ -82,6 +82,8 @@ export async function TransportsListPage({
   const page = parsePage(params["page"]);
   const q = first(params["q"]).trim().slice(0, 100);
   const status = first(params["status"]);
+  const equipment = first(params["equipment"]);
+  const transportMode = first(params["transportMode"]);
   const canManage = viewer.active.permissions.includes("transport:manage");
 
   let content;
@@ -94,6 +96,8 @@ export async function TransportsListPage({
     });
     if (q) query.set("q", q);
     if (status) query.set("status", status);
+    if (equipment) query.set("equipment", equipment);
+    if (transportMode) query.set("transportMode", transportMode);
     const result = await call(viewer, `/v1/transports?${query.toString()}`, transportListSchema);
     content = result.ok ? (
       <TransportsList
@@ -103,6 +107,8 @@ export async function TransportsListPage({
         pageSize={PAGE_SIZE}
         q={q}
         status={status}
+        equipment={equipment}
+        transportMode={transportMode}
         canManage={canManage}
       />
     ) : result.status === 400 ? (
@@ -149,6 +155,9 @@ function valuesOf(transport: TransportDetail): TransportFormValues {
     weightLb: transport.weightLb === null ? "" : String(transport.weightLb),
     pieces: transport.pieces === null ? "" : String(transport.pieces),
     notes: transport.notes ?? "",
+    equipment: transport.equipment ?? "",
+    transportMode: transport.transportMode ?? "",
+    freightCode: transport.freightCode ?? "",
     stops: transport.stops.map((stop) => ({
       type: stop.type,
       locationId: stop.location.id,

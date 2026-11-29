@@ -1,5 +1,5 @@
 import { withTenant } from "@loadlane/db";
-import { localTimeToIso, parseLocalDateTime } from "@loadlane/shared";
+import { localTimeToIso, parseLocalDateTime, resolveFreight } from "@loadlane/shared";
 import type pg from "pg";
 import { CsvError, parseCsv } from "../../platform/csv.ts";
 import type { CreateTransportInput } from "./transport.schemas.ts";
@@ -25,6 +25,7 @@ export const IMPORT_COLUMNS = [
   "delivery_location",
   "delivery_start",
   "delivery_end",
+  "freight_code",
   "notes",
 ] as const;
 
@@ -249,6 +250,12 @@ export class TransportImporter {
               problems.push(`The column "${column}" is longer than ${max} characters.`);
           }
 
+          const freight = resolveFreight({ freightCode: cell("freight_code") });
+          if (!freight.ok) {
+            for (const error of freight.errors)
+              problems.push(`The column "freight_code": ${error.message}`);
+          }
+
           const reference = cell("customer_reference");
           if (customer && reference !== "") {
             const duplicateKey = `${customer.id}|${key(reference)}`;
@@ -279,6 +286,7 @@ export class TransportImporter {
                   weightLb,
                   pieces,
                   notes: cell("notes") === "" ? null : cell("notes"),
+                  freightCode: freight.ok ? freight.freightCode : null,
                   stops: [
                     { type: "pickup", locationId: pickup.id, ...pickupWindow },
                     { type: "delivery", locationId: delivery.id, ...deliveryWindow },

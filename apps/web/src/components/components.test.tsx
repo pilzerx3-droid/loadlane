@@ -239,6 +239,9 @@ describe("TransportsList", () => {
     carrier: null,
     customerReference: "SO-1001",
     purchaseOrder: null,
+    equipment: "tank_container",
+    transportMode: "road",
+    freightCode: "TLDE02",
     origin: {
       city: "Dallas",
       state: "TX",
@@ -253,7 +256,16 @@ describe("TransportsList", () => {
     },
     createdAt: "2026-11-30T12:00:00.000Z",
   };
-  const base = { total: 1, page: 1, pageSize: 25, q: "", status: "", canManage: true };
+  const base = {
+    total: 1,
+    page: 1,
+    pageSize: 25,
+    q: "",
+    status: "",
+    equipment: "",
+    transportMode: "",
+    canManage: true,
+  };
 
   it("shows the transport with its status in words, route, pickup time in the pickup's zone and carrier", () => {
     const markup = html(<TransportsList {...base} items={[item]} />);
@@ -265,6 +277,18 @@ describe("TransportsList", () => {
     expect(markup).toContain("Denver, CO");
     expect(markup).toContain("12/01/2026 2:00 PM CST");
     expect(markup).toContain("Not assigned");
+  });
+
+  it("shows the freight code of a transport and offers equipment and mode filters", () => {
+    const markup = html(<TransportsList {...base} items={[item]} />);
+    expect(markup).toContain("TLDE02");
+    expect(markup).toContain("Tank container");
+    expect(markup).toContain("Combined (road and rail)");
+    expect(markup).toContain("Air");
+    const filtered = html(
+      <TransportsList {...base} items={[item]} total={80} equipment="tank_container" />,
+    );
+    expect(filtered).toContain("equipment=tank_container");
   });
 
   it("offers to create the first transport only to people who may", () => {

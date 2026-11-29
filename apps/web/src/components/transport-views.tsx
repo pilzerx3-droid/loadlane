@@ -19,7 +19,17 @@ import {
 } from "@loadlane/ui";
 import { changeStatusAction } from "../app/transport-actions";
 import type { TransportDetail, TransportListItem } from "../lib/transport-api";
-import { formatInZone, formatWindow } from "@loadlane/shared";
+import {
+  describeFreightCode,
+  EQUIPMENT_LABELS,
+  EQUIPMENT_TYPES,
+  formatInZone,
+  formatWindow,
+  isEquipmentType,
+  isTransportMode,
+  TRANSPORT_MODE_LABELS,
+  TRANSPORT_MODES,
+} from "@loadlane/shared";
 import { Pagination } from "./members-table";
 
 const STATUS_VARIANT: Record<TransportStatus, BadgeProps["variant"]> = {
@@ -64,6 +74,8 @@ export function TransportsList({
   pageSize,
   q,
   status,
+  equipment,
+  transportMode,
   canManage,
 }: {
   items: TransportListItem[];
@@ -72,12 +84,16 @@ export function TransportsList({
   pageSize: number;
   q: string;
   status: string;
+  equipment: string;
+  transportMode: string;
   canManage: boolean;
 }) {
-  const filtered = q !== "" || status !== "";
+  const filtered = q !== "" || status !== "" || equipment !== "" || transportMode !== "";
   const query: Record<string, string> = {};
   if (q) query["q"] = q;
   if (status) query["status"] = status;
+  if (equipment) query["equipment"] = equipment;
+  if (transportMode) query["transportMode"] = transportMode;
 
   return (
     <div className="space-y-4">
@@ -90,7 +106,7 @@ export function TransportsList({
           name="q"
           type="search"
           defaultValue={q}
-          placeholder="Number, reference, customer or carrier"
+          placeholder="Number, reference, code, customer or carrier"
           className="max-w-sm"
         />
         <label htmlFor="status" className="sr-only">
@@ -101,6 +117,33 @@ export function TransportsList({
           {FILTERABLE.map((value) => (
             <option key={value} value={value}>
               {statusLabel(value)}
+            </option>
+          ))}
+        </NativeSelect>
+        <label htmlFor="equipment" className="sr-only">
+          Equipment
+        </label>
+        <NativeSelect id="equipment" name="equipment" defaultValue={equipment} className="w-auto">
+          <option value="">All equipment</option>
+          {EQUIPMENT_TYPES.map((value) => (
+            <option key={value} value={value}>
+              {EQUIPMENT_LABELS[value]}
+            </option>
+          ))}
+        </NativeSelect>
+        <label htmlFor="transportMode" className="sr-only">
+          Mode
+        </label>
+        <NativeSelect
+          id="transportMode"
+          name="transportMode"
+          defaultValue={transportMode}
+          className="w-auto"
+        >
+          <option value="">All modes</option>
+          {TRANSPORT_MODES.map((value) => (
+            <option key={value} value={value}>
+              {TRANSPORT_MODE_LABELS[value]}
             </option>
           ))}
         </NativeSelect>
@@ -135,6 +178,7 @@ export function TransportsList({
                 <TableHead>Transport</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead>Customer</TableHead>
+                <TableHead>Freight</TableHead>
                 <TableHead>Route</TableHead>
                 <TableHead>Pickup</TableHead>
                 <TableHead>Carrier</TableHead>
@@ -158,6 +202,13 @@ export function TransportsList({
                     <TransportStatusBadge status={item.status} />
                   </TableCell>
                   <TableCell>{item.customer.name}</TableCell>
+                  <TableCell>
+                    <FreightLabel
+                      code={item.freightCode}
+                      equipment={item.equipment}
+                      mode={item.transportMode}
+                    />
+                  </TableCell>
                   <TableCell className="text-muted-foreground">
                     {item.origin.city}, {item.origin.state} → {item.destination.city},{" "}
                     {item.destination.state}
@@ -182,6 +233,36 @@ export function TransportsList({
         </Card>
       )}
     </div>
+  );
+}
+
+/** The freight code with its meaning, or the equipment and mode when there is no code. */
+function FreightLabel({
+  code,
+  equipment,
+  mode,
+  detailed = false,
+}: {
+  code: string | null;
+  equipment: string | null;
+  mode: string | null;
+  detailed?: boolean;
+}) {
+  const equipmentLabel = isEquipmentType(equipment) ? EQUIPMENT_LABELS[equipment] : null;
+  const modeLabel = isTransportMode(mode) ? TRANSPORT_MODE_LABELS[mode] : null;
+  if (!code && !equipmentLabel && !modeLabel)
+    return <span className="text-muted-foreground">–</span>;
+  const meaning = code ? describeFreightCode(code) : undefined;
+  const text = meaning ?? [equipmentLabel, modeLabel].filter(Boolean).join(", ");
+  return (
+    <span>
+      {code ? <span className="font-mono font-semibold">{code}</span> : null}
+      {detailed || !code ? (
+        <span className={code ? "block text-xs font-normal text-muted-foreground" : ""}>
+          {text}
+        </span>
+      ) : null}
+    </span>
   );
 }
 
@@ -212,6 +293,14 @@ export function TransportDetailView({
           <Fact label="Carrier">{transport.carrier?.name ?? "Not assigned"}</Fact>
           <Fact label="Customer reference">{transport.customerReference ?? "–"}</Fact>
           <Fact label="Purchase order">{transport.purchaseOrder ?? "–"}</Fact>
+          <Fact label="Freight">
+            <FreightLabel
+              code={transport.freightCode}
+              equipment={transport.equipment}
+              mode={transport.transportMode}
+              detailed
+            />
+          </Fact>
           <Fact label="Weight">
             {transport.weightLb === null ? "–" : `${transport.weightLb.toLocaleString("en-US")} lb`}
           </Fact>
