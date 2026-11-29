@@ -11,8 +11,8 @@ const external = Object.keys(pkg.dependencies ?? {}).filter(
 );
 
 await build({
-  entryPoints: ["src/main.ts"],
-  outfile: "dist/main.js",
+  entryPoints: { main: "src/main.ts", "demo-seed": "src/demo/demo-seed-main.ts" },
+  outdir: "dist",
   bundle: true,
   platform: "node",
   format: "esm",

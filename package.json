@@ -21,6 +21,7 @@
     "db:generate": "pnpm --filter @loadlane/db run db:generate",
     "db:check": "pnpm --filter @loadlane/db run db:check",
     "api:start": "pnpm --filter @loadlane/api run build && pnpm --filter @loadlane/api run start",
+    "demo:seed": "pnpm --filter @loadlane/api run build && pnpm --filter @loadlane/api run demo:seed --",
     "web:dev": "pnpm --filter @loadlane/web run dev",
     "worker:start": "pnpm --filter @loadlane/worker run start"
   },
