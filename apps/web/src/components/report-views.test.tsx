@@ -28,6 +28,16 @@ const report: CommercialReport = {
     acceptedMarginBp: 1_304,
   },
   deliveries: { delivered: 10, withDeliveryWindow: 10, onTime: 9, onTimeRateBp: 9_000 },
+  carriers: [
+    {
+      id: "c1",
+      name: "Blue Line",
+      delivered: 8,
+      withDeliveryWindow: 8,
+      onTime: 7,
+      onTimeRateBp: 8_750,
+    },
+  ],
 };
 
 describe("CommercialReportView", () => {
@@ -41,6 +51,15 @@ describe("CommercialReportView", () => {
     expect(html).toContain("2.50");
     expect(html).toContain("Nothing is estimated.");
     expect(html).toContain("2030-01-01 to 2030-01-30");
+    expect(html).toContain("Blue Line");
+    expect(html).toContain("87.50 %");
+  });
+
+  it("says so when no carrier delivered in the period", () => {
+    const html = renderToStaticMarkup(
+      <CommercialReportView report={{ ...report, carriers: [] }} selected="30" />,
+    );
+    expect(html).toContain("No delivered transport with a carrier");
   });
 
   it("marks the chosen period and offers the others", () => {

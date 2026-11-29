@@ -32,6 +32,16 @@ export const commercialReportSchema = z.object({
     onTime: z.number(),
     onTimeRateBp: rate,
   }),
+  carriers: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      delivered: z.number(),
+      withDeliveryWindow: z.number(),
+      onTime: z.number(),
+      onTimeRateBp: rate,
+    }),
+  ),
 });
 
 export type CommercialReport = z.infer<typeof commercialReportSchema>;

@@ -201,6 +201,16 @@ describe("GET /v1/reports/commercial", () => {
       onTime: 1,
       onTimeRateBp: 5_000,
     });
+    expect(result["carriers"]).toEqual([
+      {
+        id: carrier["id"],
+        name: "Blue Line",
+        delivered: 2,
+        withDeliveryWindow: 2,
+        onTime: 1,
+        onTimeRateBp: 5_000,
+      },
+    ]);
     expect(String(result["note"])).toContain("Nothing is estimated");
   });
 
@@ -219,6 +229,7 @@ describe("GET /v1/reports/commercial", () => {
       acceptedMarginBp: null,
     });
     expect(result["deliveries"]).toMatchObject({ delivered: 0, onTimeRateBp: null });
+    expect(result["carriers"]).toEqual([]);
   });
 
   it("counts only what happened inside the period", async () => {

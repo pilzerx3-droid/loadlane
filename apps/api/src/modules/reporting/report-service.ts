@@ -100,6 +100,28 @@ export class ReportService {
           [from, to],
         );
 
+        // Per carrier: the same on-time rule, only for transports that have a carrier.
+        const perCarrier = await client.query<Row>(
+          `WITH b AS (SELECT ${bounds}),
+                d AS (SELECT e.transport_id, min(e.occurred_at) AS at
+                      FROM transport_event e, b
+                      WHERE e.to_status = 'delivered' AND e.occurred_at >= b.lo AND e.occurred_at < b.hi
+                      GROUP BY e.transport_id),
+                x AS (SELECT t.carrier_id, d.at, w.window_end
+                      FROM d JOIN transport t ON t.id = d.transport_id AND t.carrier_id IS NOT NULL
+                      LEFT JOIN LATERAL (
+                        SELECT window_end FROM stop WHERE transport_id = d.transport_id ORDER BY sequence DESC LIMIT 1
+                      ) w ON true)
+           SELECT ca.id, ca.name, count(*)::int AS delivered,
+                  count(x.window_end)::int AS with_window,
+                  count(*) FILTER (WHERE x.window_end IS NOT NULL AND x.at <= x.window_end)::int AS on_time
+           FROM x JOIN carrier ca ON ca.id = x.carrier_id
+           GROUP BY ca.id, ca.name
+           ORDER BY delivered DESC, ca.name
+           LIMIT 20`,
+          [from, to],
+        );
+
         const s = spot.rows[0] as Row;
         const a = awardedStats.rows[0] as Row;
         const q = quotes.rows[0] as Row;
@@ -144,6 +166,14 @@ export class ReportService {
             onTime,
             onTimeRateBp: rateBp(onTime, withWindow),
           },
+          carriers: perCarrier.rows.map((row) => ({
+            id: row["id"] as string,
+            name: row["name"] as string,
+            delivered: Number(row["delivered"]),
+            withDeliveryWindow: Number(row["with_window"]),
+            onTime: Number(row["on_time"]),
+            onTimeRateBp: rateBp(Number(row["on_time"]), Number(row["with_window"])),
+          })),
         };
       },
     );

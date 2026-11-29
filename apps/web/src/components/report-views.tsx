@@ -121,6 +121,38 @@ export function CommercialReportView({
           </dl>
         </Card>
       </div>
+      <Card className="p-5">
+        <CardHeader>
+          <CardTitle>Carriers</CardTitle>
+          <CardDescription>On-time delivery per carrier in the period</CardDescription>
+        </CardHeader>
+        {report.carriers.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            No delivered transport with a carrier in this period.
+          </p>
+        ) : (
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-left text-xs text-muted-foreground">
+                <th className="py-1.5 font-medium">Carrier</th>
+                <th className="py-1.5 text-right font-medium">Delivered</th>
+                <th className="py-1.5 text-right font-medium">On time</th>
+                <th className="py-1.5 text-right font-medium">On-time rate</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {report.carriers.map((carrier) => (
+                <tr key={carrier.id}>
+                  <td className="py-1.5">{carrier.name}</td>
+                  <td className="py-1.5 text-right font-mono">{carrier.delivered}</td>
+                  <td className="py-1.5 text-right font-mono">{carrier.onTime}</td>
+                  <td className="py-1.5 text-right font-mono">{pct(carrier.onTimeRateBp)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </Card>
       <p className="text-xs text-muted-foreground">{report.note}</p>
     </div>
   );

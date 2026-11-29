@@ -51,6 +51,18 @@ export const commercialReportSchema = z.object({
       .describe("Delivered no later than the end of the last delivery window"),
     onTimeRateBp: rate,
   }),
+  carriers: z
+    .array(
+      z.object({
+        id: z.uuid(),
+        name: z.string(),
+        delivered: z.number().int(),
+        withDeliveryWindow: z.number().int(),
+        onTime: z.number().int(),
+        onTimeRateBp: rate,
+      }),
+    )
+    .describe("Deliveries per carrier in the period, most deliveries first, at most 20"),
 });
 
 export type ReportQuery = z.output<typeof reportQuerySchema>;
