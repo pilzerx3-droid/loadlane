@@ -11,6 +11,7 @@ import {
   TableHead,
   TableHeader,
   TableRow,
+  ROW_LINK_CLASS,
 } from "@loadlane/ui";
 import type { MasterDataConfig } from "../lib/master-data";
 import { Pagination } from "./members-table";
@@ -109,14 +110,14 @@ export function MasterDataList({
             </TableHeader>
             <TableBody>
               {records.map((record) => (
-                <TableRow key={record.id}>
+                <TableRow key={record.id} interactive>
                   {config.columns.map((column, index) => (
                     <TableCell
                       key={column.key}
                       className={index === 0 ? "font-medium" : "text-muted-foreground"}
                     >
                       {index === 0 ? (
-                        <a href={`${config.path}/${record.id}`} className="hover:underline">
+                        <a href={`${config.path}/${record.id}`} className={ROW_LINK_CLASS}>
                           {cell(record[column.key])}
                         </a>
                       ) : (

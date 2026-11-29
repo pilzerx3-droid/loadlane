@@ -18,6 +18,7 @@ import {
   TableHead,
   TableHeader,
   TableRow,
+  ROW_LINK_CLASS,
 } from "@loadlane/ui";
 import type { CalculationDetail, CalculationSummary } from "../lib/calculations";
 import { PRICING_MODE_LABELS } from "../lib/calculation-form";
@@ -70,9 +71,10 @@ export function CalculationsList({
           </TableHeader>
           <TableBody>
             {items.map((item) => (
-              <TableRow key={item.id}>
+              <TableRow key={item.id} interactive>
                 <TableCell>
                   <input
+                    className="relative z-10"
                     type="checkbox"
                     name="id"
                     value={item.id}
@@ -80,7 +82,7 @@ export function CalculationsList({
                   />
                 </TableCell>
                 <TableCell>
-                  <a href={`/calculations/${item.id}`} className="font-medium hover:underline">
+                  <a href={`/calculations/${item.id}`} className={`font-medium ${ROW_LINK_CLASS}`}>
                     {item.name}
                   </a>
                 </TableCell>

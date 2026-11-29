@@ -17,8 +17,26 @@ export function TableBody(props: ComponentProps<"tbody">) {
   return <tbody {...props} />;
 }
 
-export function TableRow({ className, ...props }: ComponentProps<"tr">) {
-  return <tr className={cn("border-t border-border first:border-t-0", className)} {...props} />;
+/** Put this on the one link of an `interactive` row: it stretches over the whole row. */
+export const ROW_LINK_CLASS = "after:absolute after:inset-0 after:content-['] hover:underline";
+
+/** With `interactive`, the row is highlighted on hover and a link marked ROW_LINK_CLASS covers it. */
+export function TableRow({
+  className,
+  interactive = false,
+  ...props
+}: ComponentProps<"tr"> & { interactive?: boolean }) {
+  return (
+    <tr
+      className={cn(
+        "border-t border-border first:border-t-0",
+        interactive &&
+          "relative cursor-pointer transition-colors focus-within:bg-muted hover:bg-muted",
+        className,
+      )}
+      {...props}
+    />
+  );
 }
 
 export function TableHead({ className, ...props }: ComponentProps<"th">) {

@@ -17,6 +17,7 @@ import {
   TableHead,
   TableHeader,
   TableRow,
+  ROW_LINK_CLASS,
 } from "@loadlane/ui";
 import { archiveTariffAction } from "../app/tariff-actions";
 import type { TariffDetail, TariffSummary, TariffVersion } from "../lib/tariffs";
@@ -51,9 +52,9 @@ export function TariffsList({ items, canManage }: { items: TariffSummary[]; canM
         </TableHeader>
         <TableBody>
           {items.map((item) => (
-            <TableRow key={item.id}>
+            <TableRow key={item.id} interactive>
               <TableCell>
-                <a href={`/tariffs/${item.id}`} className="font-medium hover:underline">
+                <a href={`/tariffs/${item.id}`} className={`font-medium ${ROW_LINK_CLASS}`}>
                   {item.name}
                 </a>
               </TableCell>

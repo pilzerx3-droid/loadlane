@@ -19,6 +19,7 @@ import {
   TableHead,
   TableHeader,
   TableRow,
+  ROW_LINK_CLASS,
 } from "@loadlane/ui";
 import {
   changeQuoteStatusAction,
@@ -82,9 +83,9 @@ export function QuotesList({ items, canManage }: { items: QuoteSummary[]; canMan
         </TableHeader>
         <TableBody>
           {items.map((item) => (
-            <TableRow key={item.id}>
+            <TableRow key={item.id} interactive>
               <TableCell>
-                <a href={`/quotes/${item.id}`} className="font-medium hover:underline">
+                <a href={`/quotes/${item.id}`} className={`font-medium ${ROW_LINK_CLASS}`}>
                   {item.reference}
                 </a>
                 <p className="text-xs text-muted-foreground">{item.calculationName}</p>

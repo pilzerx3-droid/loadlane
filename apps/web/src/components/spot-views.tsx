@@ -13,6 +13,7 @@ import {
   TableHead,
   TableHeader,
   TableRow,
+  ROW_LINK_CLASS,
 } from "@loadlane/ui";
 import { awardBidAction, cancelTenderAction, enterBidAction } from "../app/spot-actions";
 import type { TenderDetail, TenderSummary } from "../lib/spot";
@@ -71,9 +72,9 @@ export function TendersList({ items, timeZone }: { items: TenderSummary[]; timeZ
         </TableHeader>
         <TableBody>
           {items.map((item) => (
-            <TableRow key={item.id}>
+            <TableRow key={item.id} interactive>
               <TableCell>
-                <a href={`/spot/${item.id}`} className="font-medium hover:underline">
+                <a href={`/spot/${item.id}`} className={`font-medium ${ROW_LINK_CLASS}`}>
                   {item.transport.reference}
                 </a>
               </TableCell>

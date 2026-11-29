@@ -5,7 +5,15 @@ export { Badge, badgeVariants, type BadgeProps } from "./badge";
 export { Card, CardDescription, CardHeader, CardTitle } from "./card";
 export { FieldMessage, Input, Label, NativeSelect } from "./form";
 export { EmptyState, PageHeader, Skeleton } from "./layout";
-export { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./table";
+export {
+  ROW_LINK_CLASS,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "./table";
 export {
   DropdownMenu,
   DropdownMenuContent,

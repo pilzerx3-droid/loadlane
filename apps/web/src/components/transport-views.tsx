@@ -15,6 +15,7 @@ import {
   TableHeader,
   TableRow,
   type BadgeProps,
+  ROW_LINK_CLASS,
 } from "@loadlane/ui";
 import { changeStatusAction } from "../app/transport-actions";
 import type { TransportDetail, TransportListItem } from "../lib/transport-api";
@@ -141,16 +142,10 @@ export function TransportsList({
             </TableHeader>
             <TableBody>
               {items.map((item) => (
-                <TableRow
-                  key={item.id}
-                  className="relative cursor-pointer transition-colors hover:bg-muted focus-within:bg-muted"
-                >
+                <TableRow key={item.id} interactive>
                   <TableCell className="font-medium">
                     {/* The link covers the whole row, so any part of it opens the transport. */}
-                    <a
-                      href={`/transports/${item.id}`}
-                      className="font-mono after:absolute after:inset-0 after:content-[''] hover:underline"
-                    >
+                    <a href={`/transports/${item.id}`} className={`font-mono ${ROW_LINK_CLASS}`}>
                       {item.reference}
                     </a>
                     {item.customerReference ? (

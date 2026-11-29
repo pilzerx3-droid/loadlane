@@ -14,6 +14,7 @@ import {
   TableHead,
   TableHeader,
   TableRow,
+  ROW_LINK_CLASS,
 } from "@loadlane/ui";
 import { statusLabel } from "./transport-views";
 
@@ -69,9 +70,9 @@ export function AlertsList({ items, timeZone }: { items: AlertItem[]; timeZone: 
         </TableHeader>
         <TableBody>
           {items.map((item) => (
-            <TableRow key={item.id}>
+            <TableRow key={item.id} interactive>
               <TableCell>
-                <a href={`/transports/${item.id}`} className="font-medium hover:underline">
+                <a href={`/transports/${item.id}`} className={`font-medium ${ROW_LINK_CLASS}`}>
                   {item.reference}
                 </a>
                 <p className="text-xs text-muted-foreground">
