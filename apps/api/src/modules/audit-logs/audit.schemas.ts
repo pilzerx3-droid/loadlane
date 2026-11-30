@@ -18,6 +18,8 @@ export const auditQuerySchema = z.object({
       "spot_tender",
       "tariff",
       "api_key",
+      "transport_intake",
+      "detention_claim",
     ])
     .optional()
     .describe("Only entries about this kind of record"),

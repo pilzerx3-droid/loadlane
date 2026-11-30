@@ -4,7 +4,12 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { MemoryMailProvider } from "../platform/mail.ts";
 import { MemoryObjectStorage } from "../platform/object-storage.ts";
 import { startTestApi, type TestApi } from "../testing/harness.ts";
-import { DETENTION_NOTICE_SERVICE, type DetentionNoticeService } from "./detention/index.ts";
+import {
+  DETENTION_AUTOMATION_SERVICE,
+  DETENTION_NOTICE_SERVICE,
+  type DetentionAutomationService,
+  type DetentionNoticeService,
+} from "./detention/index.ts";
 
 let api: TestApi;
 const mail = new MemoryMailProvider(); // MOCK: nothing leaves the process
@@ -665,6 +670,90 @@ describe("claims", () => {
     const list = await body(await api.call("/v1/detention/claims", b.as));
     expect(list["items"]).toEqual([]);
     expect((await api.call(`/v1/detention/stops/${a.pickupStopId}`, b.as)).status).toBe(404);
+  });
+});
+
+describe("automatic draft claims (ADR 0027)", () => {
+  const automation = () =>
+    api.app.get<DetentionAutomationService>(DETENTION_AUTOMATION_SERVICE, { strict: false });
+  const claimsOf = async (s: Scenario) =>
+    (await body(await api.call("/v1/detention/claims", s.as)))["items"] as Json[];
+
+  it("is off by default: a finished stop with detention gets no claim by itself", async () => {
+    const s = await scenario();
+    await press(s, "arrived", ago(4));
+    await press(s, "departed", ago(1));
+    expect(await body(await api.call("/v1/automation", s.as))).toMatchObject({
+      autoDetentionClaims: false,
+    });
+    await automation().runOnce();
+    expect(await claimsOf(s)).toEqual([]);
+  });
+
+  it("makes one draft claim per finished stop when switched on, says so in its history, and never sends it", async () => {
+    const s = await scenario();
+    const sentBefore = mail.sent.length;
+    const saved = await api.call("/v1/automation", {
+      ...s.as,
+      method: "PUT",
+      json: { autoDetentionClaims: true },
+    });
+    expect(saved.status).toBe(200);
+    expect(await body(saved)).toMatchObject({ autoDetentionClaims: true });
+
+    await press(s, "arrived", ago(4));
+    await press(s, "departed", ago(1));
+    const first = await automation().runOnce();
+    expect(first.claimsCreated).toBeGreaterThanOrEqual(1);
+    const claims = await claimsOf(s);
+    expect(claims).toHaveLength(1);
+    expect(claims[0]).toMatchObject({ status: "draft" });
+    // running again changes nothing
+    await automation().runOnce();
+    expect(await claimsOf(s)).toHaveLength(1);
+
+    const detail = await body(
+      await api.call(`/v1/detention/claims/${String(claims[0]?.["id"])}`, s.as),
+    );
+    expect((detail["history"] as Json[])[0]).toMatchObject({
+      kind: "created",
+      note: "Created automatically (automation setting)",
+    });
+    expect(mail.sent.length).toBe(sentBefore); // a claim is never mailed automatically
+    const audit = await body(await api.call("/v1/audit?entityType=detention_claim", s.as));
+    expect(JSON.stringify(audit)).toContain("automatic");
+  });
+
+  it("skips stops without billable time and stops still in progress, and other organizations", async () => {
+    const on = await scenario();
+    const off = await scenario();
+    await api.call("/v1/automation", {
+      ...on.as,
+      method: "PUT",
+      json: { autoDetentionClaims: true },
+    });
+    await press(on, "arrived", ago(1.5)); // still at the facility
+    await press(off, "arrived", ago(4));
+    await press(off, "departed", ago(1));
+    await automation().runOnce();
+    expect(await claimsOf(on)).toEqual([]);
+    expect(await claimsOf(off)).toEqual([]); // switched off there, so nothing happens
+  });
+
+  it("needs detention:manage to change and the module to be on", async () => {
+    const reader = await scenario({ roles: ["sales"] });
+    const denied = await api.call("/v1/automation", {
+      ...reader.asRole,
+      method: "PUT",
+      json: { autoDetentionClaims: true },
+    });
+    expect(denied.status).toBe(403);
+    const bad = await api.call("/v1/automation", {
+      ...reader.as,
+      method: "PUT",
+      json: { autoDetentionClaims: "yes" },
+    });
+    expect(bad.status).toBe(400);
   });
 });
 

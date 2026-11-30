@@ -706,6 +706,7 @@ export class DetentionService {
     context: DetentionContext,
     stopId: string,
     now = new Date(),
+    automatic = false,
   ): Promise<ClaimDetail> {
     const id = await this.inside(context, async (client) => {
       const [item] = await loadStopContexts(client, [stopId]);
@@ -773,13 +774,19 @@ export class DetentionService {
         });
       const claimId = inserted.rows[0]?.id as string;
       await client.query(
-        `INSERT INTO detention_claim_event (organization_id, claim_id, kind, to_status, actor_user_id)
-         VALUES ($1, $2, 'created', 'draft', $3)`,
-        [context.organizationId, claimId, context.userId],
+        `INSERT INTO detention_claim_event (organization_id, claim_id, kind, to_status, actor_user_id, note)
+         VALUES ($1, $2, 'created', 'draft', $3, $4)`,
+        [
+          context.organizationId,
+          claimId,
+          context.userId,
+          automatic ? "Created automatically (automation setting)" : null,
+        ],
       );
       await this.audit(client, context, "detention_claim.created", "detention_claim", claimId, {
         stopId,
         amountCents: result.amountCents,
+        ...(automatic ? { automatic: true } : {}),
       });
       return claimId;
     });

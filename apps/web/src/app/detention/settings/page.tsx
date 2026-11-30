@@ -15,12 +15,14 @@ import {
   addDriverAction,
   archiveDriverAction,
   deleteTermsAction,
+  saveAutomationAction,
   saveFacilityAction,
   saveTermsAction,
 } from "../../detention-actions";
 import { AppShell } from "../../../components/app-shell";
 import { ForbiddenNotice, Notice } from "../../../components/notices";
 import {
+  automationSchema,
   callDetention,
   customerOptionsSchema,
   detentionEnabled,
@@ -62,6 +64,7 @@ export default async function SettingsPage({
   else if (!detentionEnabled(viewer))
     content = <Notice>Loadlane Detention is not switched on for this organization.</Notice>;
   else {
+    const automation = await callDetention(viewer, "/v1/automation", automationSchema);
     const [terms, drivers, facilities, customers] = await Promise.all([
       callDetention(viewer, "/v1/detention/terms", termsListSchema),
       callDetention(viewer, "/v1/detention/drivers", driverListSchema),
@@ -75,6 +78,36 @@ export default async function SettingsPage({
     } else {
       content = (
         <div className="space-y-6">
+          <Card className="space-y-3 p-5">
+            <CardHeader>
+              <CardTitle>Automation</CardTitle>
+            </CardHeader>
+            <form action={saveAutomationAction} className="space-y-3">
+              <label className="flex items-start gap-3 text-sm">
+                <input
+                  type="checkbox"
+                  name="autoDetentionClaims"
+                  defaultChecked={automation.ok && automation.data.autoDetentionClaims}
+                  disabled={!canManage}
+                  className="mt-1"
+                />
+                <span>
+                  <span className="font-semibold">Make a draft claim automatically</span>
+                  <br />
+                  <span className="text-muted-foreground">
+                    When a truck has left a stop with billable waiting time, Loadlane creates the
+                    claim as a draft, ready to review. It never sends a claim and never changes a
+                    status by itself. Each automatic claim says so in its history.
+                  </span>
+                </span>
+              </label>
+              {canManage ? (
+                <Button type="submit" variant="outline">
+                  Save
+                </Button>
+              ) : null}
+            </form>
+          </Card>
           <Card className="space-y-4 p-5">
             <CardHeader>
               <CardTitle>Terms per customer</CardTitle>

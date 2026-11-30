@@ -5,3 +5,4 @@ export const OBJECT_STORAGE = Symbol("OBJECT_STORAGE");
 export const MAIL_PROVIDER = Symbol("MAIL_PROVIDER");
 export const GEOCODING_PROVIDER = Symbol("GEOCODING_PROVIDER");
 export const ROUTING_PROVIDER = Symbol("ROUTING_PROVIDER");
+export const AI_PROVIDER = Symbol("AI_PROVIDER");

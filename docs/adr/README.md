@@ -27,4 +27,5 @@
 | [0023](0023-alert-mail.md)                   | Alert e-mail                                     | Accepted |
 | [0024](0024-sap-connection-path.md)          | SAP connection path                              | Accepted |
 | [0026](0026-loadlane-detention.md)           | Loadlane Detention                               | Accepted |
+| [0027](0027-automation-and-ai.md)            | Automation and AI                                | Accepted |
 | [0025](0025-equipment-mode-freight-codes.md) | Equipment, mode and freight codes                | Accepted |

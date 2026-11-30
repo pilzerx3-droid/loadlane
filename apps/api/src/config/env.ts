@@ -29,6 +29,8 @@ export interface ApiConfig {
   mail?: { smtpUrl: string; from: string };
   /** OpenRouteService key for address lookup and routing (ADR 0021). Left out: both answer 503. */
   ors?: { apiKey: string; baseUrl: string };
+  /** Anthropic key for reading order text (ADR 0027). Left out: reading answers 503 ai_not_configured. */
+  ai?: { apiKey: string; model: string };
   /** Key that encrypts webhook signing secrets (ADR 0022). Left out: creating a webhook answers 503. */
   webhookKey?: Buffer;
   /** Development only: allow http and private addresses as webhook targets. */
@@ -73,6 +75,8 @@ const envSchema = z.object({
   MAX_ORGANIZATIONS_PER_USER: z.coerce.number().int().min(1).max(1000).default(3),
   ORS_API_KEY: z.string().min(10).optional(),
   ORS_BASE_URL: z.url().default("https://api.heigit.org"),
+  ANTHROPIC_API_KEY: z.string().min(10).optional(),
+  AI_MODEL: z.string().min(3).default("claude-sonnet-5-5"),
   WEBHOOK_ENCRYPTION_KEY: z.string().optional(),
   WEBHOOK_ALLOW_PRIVATE_HOSTS: z.enum(["true", "false"]).default("false"),
   ALERT_MAIL_INTERVAL_MS: z.coerce.number().int().min(0).max(86_400_000).default(300_000),
@@ -127,6 +131,9 @@ export function loadApiConfig(env: Record<string, string | undefined>): ApiConfi
     ...mailSettings(values),
     ...(values.ORS_API_KEY
       ? { ors: { apiKey: values.ORS_API_KEY, baseUrl: values.ORS_BASE_URL } }
+      : {}),
+    ...(values.ANTHROPIC_API_KEY
+      ? { ai: { apiKey: values.ANTHROPIC_API_KEY, model: values.AI_MODEL } }
       : {}),
     ...s3Settings(values),
   };

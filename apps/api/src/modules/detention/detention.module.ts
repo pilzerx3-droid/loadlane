@@ -4,6 +4,8 @@ import type { ObjectStorage } from "../../platform/object-storage.ts";
 import { APP_POOL, OBJECT_STORAGE } from "../../platform/tokens.ts";
 import { DriverLinkModule } from "../driver-link/index.ts";
 import { MAIL_SERVICE, NotificationsModule, type MailService } from "../notifications/index.ts";
+import { DetentionAutomationController } from "./detention-automation.controller.ts";
+import { DetentionAutomationService } from "./detention-automation-service.ts";
 import { DetentionClaimService } from "./detention-claim-service.ts";
 import { DetentionNoticeService } from "./detention-notice-service.ts";
 import { DetentionController } from "./detention.controller.ts";
@@ -11,6 +13,7 @@ import { DetentionDriverController } from "./detention-driver.controller.ts";
 import { DetentionDriverService } from "./detention-driver-service.ts";
 import { DetentionService } from "./detention-service.ts";
 import {
+  DETENTION_AUTOMATION_SERVICE,
   DETENTION_CLAIM_SERVICE,
   DETENTION_DRIVER_SERVICE,
   DETENTION_NOTICE_SERVICE,
@@ -20,8 +23,14 @@ import {
 /** Loadlane Detention (ADR 0026): waiting time at stops, warnings and claims. */
 @Module({
   imports: [DriverLinkModule, NotificationsModule],
-  controllers: [DetentionController, DetentionDriverController],
+  controllers: [DetentionController, DetentionDriverController, DetentionAutomationController],
   providers: [
+    {
+      provide: DETENTION_AUTOMATION_SERVICE,
+      inject: [APP_POOL, DETENTION_SERVICE],
+      useFactory: (pool: pg.Pool, detention: DetentionService) =>
+        new DetentionAutomationService(pool, detention),
+    },
     {
       provide: DETENTION_SERVICE,
       inject: [APP_POOL],
@@ -44,6 +53,6 @@ import {
       useFactory: (pool: pg.Pool) => new DetentionDriverService(pool),
     },
   ],
-  exports: [DETENTION_SERVICE, DETENTION_NOTICE_SERVICE],
+  exports: [DETENTION_SERVICE, DETENTION_NOTICE_SERVICE, DETENTION_AUTOMATION_SERVICE],
 })
 export class DetentionModule {}

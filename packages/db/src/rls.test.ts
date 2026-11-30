@@ -49,6 +49,7 @@ const TENANT_TABLES = [
   "webhook_delivery",
   "alert_mail_setting",
   "alert_mail_sent",
+  "automation_setting",
   "driver",
   "detention_terms",
   "stop_event",
@@ -214,6 +215,10 @@ async function seedOrganization(
     await c.query(
       "INSERT INTO alert_mail_sent (organization_id, transport_id, condition) VALUES ($1, $2, 'no_position')",
       [organizationId, transportRow.rows[0]?.id],
+    );
+    await c.query(
+      "INSERT INTO automation_setting (organization_id, auto_detention_claims, updated_by_user_id) VALUES ($1, true, $2)",
+      [organizationId, adminUserId],
     );
     const tariffRow = await c.query<{ id: string }>(
       "INSERT INTO tariff (organization_id, name, kind, customer_id, created_by_user_id) VALUES ($1, 'Acme sell', 'sell', $2, $3) RETURNING id",
@@ -410,6 +415,11 @@ describe("tenant isolation", () => {
         "alert_mail_sent",
         "INSERT INTO alert_mail_sent (organization_id, transport_id, condition) VALUES ($1, gen_random_uuid(), 'no_position')",
         [orgB],
+      ],
+      [
+        "automation_setting",
+        "INSERT INTO automation_setting (organization_id, auto_detention_claims, updated_by_user_id) VALUES ($1, true, $2)",
+        [orgB, userA],
       ],
       [
         "tariff",
@@ -902,6 +912,28 @@ describe("tenant isolation", () => {
     );
   });
 
+  it("automation_setting: can be changed, never deleted, and another organization cannot touch it", async () => {
+    await expectPgError(
+      run({ organizationId: orgA }, (c) => c.query("DELETE FROM automation_setting")),
+      "42501",
+    );
+    const foreign = await run({ organizationId: orgA }, (c) =>
+      c.query(
+        "UPDATE automation_setting SET auto_detention_claims = false WHERE organization_id = $1",
+        [orgB],
+      ),
+    );
+    expect(foreign.rowCount).toBe(0);
+    const own = await run({ organizationId: orgA, userId: userA }, (c) =>
+      c.query("UPDATE automation_setting SET auto_detention_claims = false"),
+    );
+    expect(own.rowCount).toBe(1);
+    const seen = await run({ organizationId: orgB }, (c) =>
+      c.query<{ organization_id: string }>("SELECT organization_id FROM automation_setting"),
+    );
+    expect(seen.rows.every((row) => row.organization_id === orgB)).toBe(true);
+  });
+
   it("alert_mail_sent: append only, one row per transport and condition", async () => {
     await expectPgError(
       run({ organizationId: orgA }, (c) =>
@@ -1135,6 +1167,7 @@ describe("tenant isolation", () => {
       "webhook_delivery",
       "alert_mail_setting",
       "alert_mail_sent",
+      "automation_setting",
       "driver",
       "detention_terms",
       "stop_event",

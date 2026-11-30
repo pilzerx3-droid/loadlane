@@ -15,6 +15,7 @@ import {
   type GeocodingProvider,
   type RoutingProvider,
 } from "./platform/geo-providers.ts";
+import { UnconfiguredAiProvider, type AiProvider } from "./platform/ai.ts";
 import { UnconfiguredMailProvider, type MailProvider } from "./platform/mail.ts";
 import { UnconfiguredObjectStorage, type ObjectStorage } from "./platform/object-storage.ts";
 import { PlatformModule } from "./platform/platform.module.ts";
@@ -42,6 +43,8 @@ export interface AppModuleOptions {
   geocoding?: GeocodingProvider;
   /** Default: answers 503 (routing_not_configured). */
   routing?: RoutingProvider;
+  /** Default: answers 503 (ai_not_configured). */
+  ai?: AiProvider;
 }
 
 export function withDefaults(options: AppModuleOptions) {
@@ -54,6 +57,7 @@ export function withDefaults(options: AppModuleOptions) {
     mail: options.mail ?? new UnconfiguredMailProvider(),
     geocoding: options.geocoding ?? new UnconfiguredGeocodingProvider(),
     routing: options.routing ?? new UnconfiguredRoutingProvider(),
+    ai: options.ai ?? new UnconfiguredAiProvider(),
   };
 }
 
@@ -77,6 +81,7 @@ export class AppModule {
           mail: options.mail,
           geocoding: options.geocoding,
           routing: options.routing,
+          ai: options.ai,
         }),
         ThrottlerModule.forRoot({
           throttlers: [

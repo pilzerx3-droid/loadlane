@@ -1,15 +1,23 @@
 import { Module } from "@nestjs/common";
 import type pg from "pg";
-import { APP_POOL } from "../../platform/tokens.ts";
+import type { AiProvider } from "../../platform/ai.ts";
+import { AI_PROVIDER, APP_POOL } from "../../platform/tokens.ts";
+import { IntakeController } from "./intake.controller.ts";
+import { TransportIntake } from "./intake.ts";
 import { TransportController } from "./transport.controller.ts";
 import { TransportService } from "./transport-service.ts";
 import { TransportImporter } from "./transport-import.ts";
-import { TRANSPORT_IMPORTER, TRANSPORT_SERVICE } from "./tokens.ts";
+import { TRANSPORT_IMPORTER, TRANSPORT_INTAKE, TRANSPORT_SERVICE } from "./tokens.ts";
 
 /** Transports with stops, status model and event history (ADR 0014). */
 @Module({
-  controllers: [TransportController],
+  controllers: [TransportController, IntakeController],
   providers: [
+    {
+      provide: TRANSPORT_INTAKE,
+      inject: [APP_POOL, AI_PROVIDER],
+      useFactory: (pool: pg.Pool, ai: AiProvider) => new TransportIntake(pool, ai),
+    },
     {
       provide: TRANSPORT_SERVICE,
       inject: [APP_POOL],

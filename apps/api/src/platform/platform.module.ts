@@ -10,7 +10,9 @@ import { ProblemFilter } from "./problem.ts";
 import type { GeocodingProvider, RoutingProvider } from "./geo-providers.ts";
 import type { MailProvider } from "./mail.ts";
 import type { ObjectStorage } from "./object-storage.ts";
+import type { AiProvider } from "./ai.ts";
 import {
+  AI_PROVIDER,
   API_CONFIG,
   APP_POOL,
   GEOCODING_PROVIDER,
@@ -29,6 +31,7 @@ export interface PlatformOptions {
   mail: MailProvider;
   geocoding: GeocodingProvider;
   routing: RoutingProvider;
+  ai: AiProvider;
 }
 
 /**
@@ -52,6 +55,7 @@ export class PlatformModule {
         { provide: MAIL_PROVIDER, useValue: options.mail },
         { provide: GEOCODING_PROVIDER, useValue: options.geocoding },
         { provide: ROUTING_PROVIDER, useValue: options.routing },
+        { provide: AI_PROVIDER, useValue: options.ai },
         { provide: APP_FILTER, useClass: ProblemFilter },
         AccessDeclarationCheck,
         ...(options.openApiEnabled ? [OpenApiService] : []),
@@ -63,6 +67,7 @@ export class PlatformModule {
         MAIL_PROVIDER,
         GEOCODING_PROVIDER,
         ROUTING_PROVIDER,
+        AI_PROVIDER,
         ...(options.openApiEnabled ? [OpenApiService] : []),
       ],
     };

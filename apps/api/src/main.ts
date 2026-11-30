@@ -4,10 +4,13 @@ import { Redis } from "ioredis";
 import { createApp } from "./create-app.ts";
 import { ALERT_MAIL_SERVICE, type AlertMailService } from "./modules/notifications/index.ts";
 import {
+  DETENTION_AUTOMATION_SERVICE,
   DETENTION_NOTICE_SERVICE,
+  type DetentionAutomationService,
   type DetentionNoticeService,
 } from "./modules/detention/index.ts";
 import { RedisThrottlerStorage } from "./platform/redis-throttler-storage.ts";
+import { AnthropicAiProvider } from "./platform/ai.ts";
 import { OrsGeocodingProvider, OrsRoutingProvider } from "./platform/geo-providers.ts";
 import { SmtpMailProvider } from "./platform/mail.ts";
 import { S3ObjectStorage } from "./platform/object-storage.ts";
@@ -33,6 +36,7 @@ const mail = config.mail
   : undefined;
 const geocoding = config.ors ? new OrsGeocodingProvider(config.ors) : undefined;
 const routing = config.ors ? new OrsRoutingProvider(config.ors) : undefined;
+const ai = config.ai ? new AnthropicAiProvider(config.ai) : undefined;
 // A rate limit shared by all instances needs a store they all reach; without one each instance counts alone.
 const limiterRedis = config.rateLimitRedisUrl
   ? new Redis(config.rateLimitRedisUrl, { maxRetriesPerRequest: 1, enableOfflineQueue: false })
@@ -51,6 +55,7 @@ const app = await createApp({
   ...(mail ? { mail } : {}),
   ...(geocoding ? { geocoding } : {}),
   ...(routing ? { routing } : {}),
+  ...(ai ? { ai } : {}),
   ...(rateLimitStorage ? { rateLimitStorage } : {}),
 });
 
@@ -100,6 +105,30 @@ if (config.mail) {
       .catch((error: unknown) => {
         console.error(
           "Detention notice run failed:",
+          error instanceof Error ? error.message : String(error),
+        );
+      })
+      .finally(() => {
+        running = false;
+      });
+  }, 60_000);
+  timer.unref();
+}
+
+// Automatic draft claims (ADR 0027) for organizations that switched them on. Needs no mail server.
+{
+  const automation = app.get<DetentionAutomationService>(DETENTION_AUTOMATION_SERVICE, {
+    strict: false,
+  });
+  let running = false;
+  const timer = setInterval(() => {
+    if (running) return;
+    running = true;
+    automation
+      .runOnce()
+      .catch((error: unknown) => {
+        console.error(
+          "Automation run failed:",
           error instanceof Error ? error.message : String(error),
         );
       })

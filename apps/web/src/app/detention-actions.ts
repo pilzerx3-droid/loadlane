@@ -120,6 +120,16 @@ export async function deleteTermsAction(id: string): Promise<void> {
   back("/detention/settings", result.ok ? undefined : result.code);
 }
 
+/** The automation switch (ADR 0027): a checkbox in a form, so "on" is present and "off" is absent. */
+export async function saveAutomationAction(formData: FormData): Promise<void> {
+  const result = await call(
+    "/v1/automation",
+    { autoDetentionClaims: formData.get("autoDetentionClaims") === "on" },
+    "PUT",
+  );
+  back("/detention/settings", result.ok ? undefined : result.code);
+}
+
 export async function addDriverAction(formData: FormData): Promise<void> {
   const phone = text(formData, "phone");
   const result = await call("/v1/detention/drivers", {

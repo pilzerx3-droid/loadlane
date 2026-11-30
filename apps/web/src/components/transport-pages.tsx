@@ -138,6 +138,9 @@ export async function TransportsListPage({
               <Button asChild variant="outline">
                 <a href="/transports/import">Import CSV</a>
               </Button>
+              <Button asChild variant="outline">
+                <a href="/transports/from-text">From text</a>
+              </Button>
               <Button asChild>
                 <a href="/transports/new">
                   <Plus aria-hidden="true" /> New transport
