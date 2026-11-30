@@ -1,5 +1,5 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
-import { STOP_EVENT_LABELS, formatInZone, formatUsd, type StopEventType } from "@loadlane/shared";
+import { STOP_EVENT_LABELS, formatInZone, formatUsd } from "@loadlane/shared";
 import type { ClaimSnapshot } from "./detention-service.ts";
 
 export interface ClaimPdfPosition {
@@ -293,7 +293,7 @@ export async function renderClaimPdf(data: ClaimPdfData): Promise<Uint8Array> {
     const counted = used.has(`${event.type}|${event.occurredAt}`);
     writer.row([
       {
-        text: STOP_EVENT_LABELS[event.type as StopEventType] + (counted ? "" : " (not used)"),
+        text: STOP_EVENT_LABELS[event.type] + (counted ? "" : " (not used)"),
         x: 0,
       },
       { text: formatInZone(event.occurredAt, zone), x: 110 },
