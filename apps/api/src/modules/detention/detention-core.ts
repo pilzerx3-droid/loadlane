@@ -61,7 +61,7 @@ export interface StopContext {
 /** Throws unless Loadlane Detention is switched on for the organization of the current transaction. */
 export async function assertDetentionEnabled(client: pg.PoolClient): Promise<void> {
   const result = await client.query<{ enabled_modules: string[] }>(
-    "SELECT enabled_modules FROM organization LIMIT 1",
+    "SELECT enabled_modules FROM organization WHERE id = current_setting('app.organization_id', true)::uuid",
   );
   if (!result.rows[0]?.enabled_modules.includes(DETENTION_MODULE)) {
     throw new ForbiddenException({

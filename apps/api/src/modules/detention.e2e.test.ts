@@ -165,6 +165,33 @@ describe("the module switch and permissions", () => {
     expect((await body(pressed))["code"]).toBe("module_not_enabled");
   });
 
+  it("looks at the active organization only, also for a person who belongs to several", async () => {
+    const person = await api.person("detention-two-orgs");
+    const make = (name: string) =>
+      api.seedOrganization({
+        creatorUserId: person.id,
+        members: [{ userId: person.id, roles: ["admin"] }],
+        name,
+      });
+    const first = await make("Two Orgs A");
+    const second = await make("Two Orgs B");
+    await api.ownerRows(
+      "UPDATE organization SET enabled_modules = ARRAY['detention'] WHERE id = $1",
+      [second],
+    );
+    for (const [organizationId, expected] of [
+      [first, 403],
+      [second, 200],
+      [first, 403],
+    ] as const) {
+      const response = await api.call("/v1/detention/board", {
+        token: person.token,
+        organizationId,
+      });
+      expect(response.status, organizationId).toBe(expected);
+    }
+  });
+
   it("gives dispatchers and admins the management routes, sales only reading, carrier users nothing", async () => {
     const dispatcher = await scenario({ roles: ["dispatcher"] });
     expect((await api.call("/v1/detention/board", dispatcher.asRole)).status).toBe(200);

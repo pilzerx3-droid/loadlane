@@ -87,7 +87,7 @@ export class DetentionDriverService {
 
   private async enabled(client: pg.PoolClient): Promise<boolean> {
     const result = await client.query<{ enabled_modules: string[] }>(
-      "SELECT enabled_modules FROM organization LIMIT 1",
+      "SELECT enabled_modules FROM organization WHERE id = current_setting('app.organization_id', true)::uuid",
     );
     return result.rows[0]?.enabled_modules.includes(DETENTION_MODULE) === true;
   }
