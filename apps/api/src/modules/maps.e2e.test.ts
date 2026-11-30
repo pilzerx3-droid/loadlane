@@ -215,7 +215,7 @@ describe("map data", () => {
         headers: { "x-driver-token": String(link["token"]), "content-type": "application/json" },
         body: JSON.stringify(json),
       });
-    expect((await asDriver("consent", { textVersion: 1 })).ok).toBe(true);
+    expect((await asDriver("consent", { textVersion: 2 })).ok).toBe(true);
     const recordedAt = new Date(Date.now() - 2 * 3_600_000).toISOString();
     expect(
       (await asDriver("position", { latitude: 31.5, longitude: -97.1, accuracyM: 20, recordedAt }))

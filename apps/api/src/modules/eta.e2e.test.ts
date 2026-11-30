@@ -86,7 +86,7 @@ async function scenario(
       headers: { "x-driver-token": String(link["token"]), "content-type": "application/json" },
       body: JSON.stringify(json),
     });
-  await asDriver("consent", { textVersion: 1 });
+  await asDriver("consent", { textVersion: 2 });
   const report = (recordedAt = new Date().toISOString()) =>
     asDriver("position", { latitude: 32.78, longitude: -96.8, accuracyM: 10, recordedAt });
   const eta = async () => body(await target.call(`/v1/transports/${transportId}/eta`, as));

@@ -5,7 +5,8 @@
 // OPEN (legal): this wording and the retention period must be reviewed by counsel before real
 // drivers use it. Until then the page labels it as a draft.
 
-export const CONSENT_TEXT_VERSION = 1;
+// Version 2 (ADR 0026): the text now also says that arrival and departure at a facility are recorded.
+export const CONSENT_TEXT_VERSION = 2;
 
 /** Statuses a driver may report themselves, in the order of a normal trip. */
 export const DRIVER_REPORTABLE_STATUSES = [
@@ -29,6 +30,7 @@ export const CONSENT_COPY = {
   points: [
     "What is collected: your phone's location (latitude, longitude and accuracy) and the time.",
     "When: only while this page is open and sharing is on. It stops when you close the page or press Stop sharing.",
+    "Waiting time: if your company uses detention tracking, arrival at and departure from a facility can be worked out from your position and recorded with the time, to document how long the truck waited.",
     "Who sees it: the company that booked this transport and the carrier on it.",
     "How long: kept for a limited time after the transport is finished, then deleted.",
     "Your choice: you can decline and still report status updates by hand. You can stop sharing at any time.",

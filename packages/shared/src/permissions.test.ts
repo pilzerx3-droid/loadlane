@@ -63,6 +63,8 @@ describe("permission matrix", () => {
       "spot:read",
       "spot:manage",
       "tariff:read",
+      "detention:read",
+      "detention:manage",
     ],
     sales: [
       "organization:read",
@@ -82,6 +84,7 @@ describe("permission matrix", () => {
       "tariff:read",
       "tariff:manage",
       "report:read",
+      "detention:read",
     ],
     carrier_user: ["organization:read"],
   };

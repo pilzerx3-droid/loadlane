@@ -17,6 +17,7 @@ import { QuotesOffersModule } from "./quotes-offers/index.ts";
 import { SpotFreightModule } from "./spot-freight/index.ts";
 import { IntegrationsModule } from "./integrations/index.ts";
 import { ReportingModule } from "./reporting/index.ts";
+import { DetentionModule } from "./detention/index.ts";
 
 /**
  * Modules of the masterprompt that have no code yet. They are registered so that the structure exists
@@ -42,4 +43,5 @@ export const PLANNED_MODULES = [
   SpotFreightModule,
   IntegrationsModule,
   ReportingModule,
+  DetentionModule,
 ];

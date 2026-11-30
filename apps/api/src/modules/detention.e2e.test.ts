@@ -1,0 +1,488 @@
+// End-to-end tests of Loadlane Detention (ADR 0026): the module switch, the driver's buttons and
+// geofence, dispatcher corrections, the board and key figures, terms, claims and isolation.
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { MemoryObjectStorage } from "../platform/object-storage.ts";
+import { startTestApi, type TestApi } from "../testing/harness.ts";
+
+let api: TestApi;
+
+beforeAll(async () => {
+  api = await startTestApi({ storage: new MemoryObjectStorage() }); // MOCK storage for tests
+});
+
+afterAll(async () => {
+  await api.close();
+});
+
+type Json = Record<string, unknown>;
+
+async function body(response: Response): Promise<Json> {
+  return (await response.json()) as Json;
+}
+
+const HOUR = 3_600_000;
+// One fixed "now" for the whole file, so differences between two times are exact.
+const BASE = Date.now();
+const ago = (hours: number) => new Date(BASE - hours * HOUR).toISOString();
+
+interface Scenario {
+  as: { token: string; organizationId: string };
+  /** A second member with the requested roles, for permission checks. */
+  asRole: { token: string; organizationId: string };
+  organizationId: string;
+  customerId: string;
+  locationId: string;
+  transportId: string;
+  pickupStopId: string;
+  deliveryStopId: string;
+  token: string;
+}
+
+/**
+ * An organization with Detention switched on, a customer, one facility with a 200 m geofence at
+ * 32.7767, -96.797 and a transport whose pickup appointment was five hours ago.
+ */
+async function scenario(options: { enabled?: boolean; roles?: string[] } = {}): Promise<Scenario> {
+  const person = await api.person("detention");
+  const other = await api.person("detention-role");
+  const organizationId = await api.seedOrganization({
+    creatorUserId: person.id,
+    members: [
+      { userId: person.id, roles: ["admin"] },
+      { userId: other.id, roles: options.roles ?? ["admin"] },
+    ],
+  });
+  const as = { token: person.token, organizationId };
+  const asRole = { token: other.token, organizationId };
+  const customer = await body(
+    await api.call("/v1/customers", {
+      ...as,
+      json: { name: "Northwind Foods", contactEmail: "billing@northwind.example" },
+    }),
+  );
+  const carrier = await body(
+    await api.call("/v1/carriers", { ...as, json: { name: "Blue Line" } }),
+  );
+  const location = await body(
+    await api.call("/v1/locations", {
+      ...as,
+      json: {
+        name: "Dallas DC",
+        addressLine1: "1 Main St",
+        city: "Dallas",
+        state: "TX",
+        postalCode: "75001",
+        timezone: "America/Chicago",
+      },
+    }),
+  );
+  const locationId = String(location["id"]);
+  await api.ownerRows(
+    `UPDATE location SET latitude = 32.7767, longitude = -96.797, geocoded_at = now(),
+            geocode_source = 'manual', geofence_radius_m = 200 WHERE id = $1`,
+    [locationId],
+  );
+  const stop = (type: string, startHoursAgo: number) => ({
+    type,
+    locationId,
+    windowStart: ago(startHoursAgo),
+    windowEnd: ago(startHoursAgo - 0.5),
+  });
+  const transport = await body(
+    await api.call("/v1/transports", {
+      ...as,
+      json: {
+        customerId: customer["id"],
+        carrierId: carrier["id"],
+        stops: [stop("pickup", 5), stop("delivery", 1)],
+      },
+    }),
+  );
+  const transportId = String(transport["id"]);
+  for (const status of ["planned", "assigned", "confirmed"]) {
+    await api.call(`/v1/transports/${transportId}/status`, { ...as, json: { status } });
+  }
+  const stops = await api.ownerRows(
+    "SELECT id, sequence FROM stop WHERE transport_id = $1 ORDER BY sequence",
+    [transportId],
+  );
+  const link = await body(
+    await api.call(`/v1/transports/${transportId}/driver-links`, { ...as, json: {} }),
+  );
+  if (options.enabled !== false) {
+    await api.ownerRows(
+      "UPDATE organization SET enabled_modules = ARRAY['detention'] WHERE id = $1",
+      [organizationId],
+    );
+  }
+  return {
+    as,
+    asRole,
+    organizationId,
+    customerId: String(customer["id"]),
+    locationId,
+    transportId,
+    pickupStopId: String(stops[0]?.["id"]),
+    deliveryStopId: String(stops[1]?.["id"]),
+    token: String(link["token"]),
+  };
+}
+
+function driver(token: string, path: string, json?: unknown) {
+  return fetch(`${api.baseUrl}/v1/driver/${path}`, {
+    method: json === undefined ? "GET" : "POST",
+    headers: { "x-driver-token": token, "content-type": "application/json" },
+    ...(json === undefined ? {} : { body: JSON.stringify(json) }),
+  });
+}
+
+const press = (s: Scenario, type: string, occurredAt: string, extra: Json = {}) =>
+  driver(s.token, "detention/events", {
+    stopId: s.pickupStopId,
+    type,
+    source: "driver",
+    occurredAt,
+    ...extra,
+  });
+
+describe("the module switch and permissions", () => {
+  it("answers 403 module_not_enabled until Loadlane switches the module on, for staff and drivers", async () => {
+    const s = await scenario({ enabled: false });
+    const board = await api.call("/v1/detention/board", s.as);
+    expect(board.status).toBe(403);
+    expect((await body(board))["code"]).toBe("module_not_enabled");
+    const view = await driver(s.token, "detention");
+    expect(await body(view)).toMatchObject({ enabled: false, stops: [] });
+    const pressed = await press(s, "arrived", ago(1));
+    expect(pressed.status).toBe(403);
+    expect((await body(pressed))["code"]).toBe("module_not_enabled");
+  });
+
+  it("gives dispatchers and admins the management routes, sales only reading, carrier users nothing", async () => {
+    const dispatcher = await scenario({ roles: ["dispatcher"] });
+    expect((await api.call("/v1/detention/board", dispatcher.asRole)).status).toBe(200);
+    const sales = await scenario({ roles: ["sales"] });
+    expect((await api.call("/v1/detention/board", sales.asRole)).status).toBe(200);
+    const denied = await api.call("/v1/detention/drivers", {
+      ...sales.asRole,
+      json: { name: "Not allowed" },
+    });
+    expect(denied.status).toBe(403);
+    const carrierUser = await scenario({ roles: ["carrier_user"] });
+    expect((await api.call("/v1/detention/board", carrierUser.asRole)).status).toBe(403);
+  });
+});
+
+describe("the driver's side", () => {
+  it("shows the stops, the next button and the clock, and never a rate", async () => {
+    const s = await scenario();
+    const view = await body(await driver(s.token, "detention"));
+    expect(view).toMatchObject({ enabled: true, sharing: false });
+    const stops = view["stops"] as Json[];
+    expect(stops).toHaveLength(2);
+    expect(stops[0]).toMatchObject({
+      type: "pickup",
+      nextEvents: ["arrived"],
+      freeTimeMinutes: 120,
+      geofence: { radiusM: 200 },
+    });
+    expect(JSON.stringify(view)).not.toMatch(/rate|cents|amount/i);
+  });
+
+  it("records the buttons in order, repeats change nothing and Departed needs Arrived", async () => {
+    const s = await scenario();
+    const early = await press(s, "departed", ago(0.5));
+    expect(early.status).toBe(409);
+    expect((await body(early))["code"]).toBe("arrival_required");
+
+    const arrived = await press(s, "arrived", ago(4));
+    expect(arrived.status).toBe(200);
+    const again = await press(s, "arrived", ago(3));
+    expect(again.status).toBe(200);
+    const events = await api.ownerRows("SELECT type, source FROM stop_event WHERE stop_id = $1", [
+      s.pickupStopId,
+    ]);
+    expect(events).toEqual([{ type: "arrived", source: "driver" }]);
+
+    const view = await body(await press(s, "docked", ago(3.5)));
+    expect((view["stops"] as Json[])[0]).toMatchObject({
+      nextEvents: ["checked_in", "loaded_unloaded", "departed"],
+    });
+    expect(await press(s, "departed", ago(1))).toHaveProperty("status", 200);
+    const after = await press(s, "loaded_unloaded", ago(0.5));
+    expect(after.status).toBe(409);
+    expect((await body(after))["code"]).toBe("already_departed");
+  });
+
+  it("refuses times in the future or long ago and stops of other transports", async () => {
+    const s = await scenario();
+    const other = await scenario();
+    expect((await press(s, "arrived", new Date(Date.now() + HOUR).toISOString())).status).toBe(400);
+    expect((await press(s, "arrived", ago(30))).status).toBe(400);
+    const foreign = await driver(s.token, "detention/events", {
+      stopId: other.pickupStopId,
+      type: "arrived",
+      source: "driver",
+      occurredAt: ago(1),
+    });
+    expect(foreign.status).toBe(404);
+  });
+
+  it("keeps a position only when the driver agreed, and the geofence needs that agreement", async () => {
+    const s = await scenario();
+    const inside = { latitude: 32.7768, longitude: -96.797, accuracyM: 10 };
+    // without consent a manual event is kept, the position is dropped
+    await press(s, "checked_in", ago(3)).then((r) => expect(r.status).toBe(409));
+    await press(s, "arrived", ago(4), inside);
+    let rows = await api.ownerRows("SELECT latitude, source FROM stop_event WHERE stop_id = $1", [
+      s.pickupStopId,
+    ]);
+    expect(rows[0]).toMatchObject({ latitude: null, source: "driver" });
+
+    const geofence = await driver(s.token, "detention/events", {
+      stopId: s.deliveryStopId,
+      type: "arrived",
+      source: "geofence",
+      occurredAt: ago(1),
+      ...inside,
+    });
+    expect(geofence.status).toBe(403);
+    expect((await body(geofence))["code"]).toBe("consent_required");
+
+    await driver(s.token, "consent", { textVersion: 2 });
+    const ok = await driver(s.token, "detention/events", {
+      stopId: s.deliveryStopId,
+      type: "arrived",
+      source: "geofence",
+      occurredAt: ago(1),
+      ...inside,
+    });
+    expect(ok.status).toBe(200);
+    rows = await api.ownerRows(
+      "SELECT latitude, accuracy_m, source FROM stop_event WHERE stop_id = $1",
+      [s.deliveryStopId],
+    );
+    expect(rows[0]).toMatchObject({ source: "geofence", accuracy_m: 10 });
+  });
+
+  it("accepts geofence arrival only inside and departure only outside the fence", async () => {
+    const s = await scenario();
+    await driver(s.token, "consent", { textVersion: 2 });
+    const post = (type: string, latitude: number) =>
+      driver(s.token, "detention/events", {
+        stopId: s.pickupStopId,
+        type,
+        source: "geofence",
+        occurredAt: ago(1),
+        latitude,
+        longitude: -96.797,
+        accuracyM: 10,
+      });
+    const farAway = await post("arrived", 32.9);
+    expect(farAway.status).toBe(409);
+    expect((await body(farAway))["code"]).toBe("geofence_mismatch");
+    expect((await post("arrived", 32.7768)).status).toBe(200);
+    const stillInside = await post("departed", 32.7768);
+    expect(stillInside.status).toBe(409);
+    expect((await post("departed", 32.9)).status).toBe(200);
+  });
+});
+
+describe("dispatcher, board, terms and key figures", () => {
+  it("lets a dispatcher correct a wrong arrival, and the correction counts", async () => {
+    const s = await scenario();
+    await press(s, "arrived", ago(1));
+    await press(s, "departed", ago(0.5));
+    const wrong = await body(await api.call(`/v1/detention/stops/${s.pickupStopId}`, s.as));
+    expect((wrong["result"] as Json)["status"]).toBe("completed");
+    expect((wrong["result"] as Json)["billableMinutes"]).toBe(0);
+
+    const corrected = await body(
+      await api.call(`/v1/detention/stops/${s.pickupStopId}/events`, {
+        ...s.as,
+        json: { type: "arrived", occurredAt: ago(4), note: "Gate log shows 4 hours ago" },
+      }),
+    );
+    expect((corrected["result"] as Json)["arrivedAt"]).not.toBe(
+      (wrong["result"] as Json)["arrivedAt"],
+    );
+    expect((corrected["result"] as Json)["billableMinutes"]).toBeGreaterThan(0);
+    expect((corrected["events"] as Json[]).map((event) => event["source"])).toContain("dispatcher");
+  });
+
+  it("lists a waiting truck first on the board with the time left of its free time", async () => {
+    const s = await scenario();
+    await press(s, "arrived", ago(1.5));
+    const board = await body(await api.call("/v1/detention/board", s.as));
+    const items = board["items"] as Json[];
+    const waiting = items.find((item) => item["stopId"] === s.pickupStopId);
+    expect(waiting).toMatchObject({ phase: "waiting", driverName: null });
+    expect(waiting?.["freeTimeRemainingMinutes"]).toBeGreaterThan(20);
+    expect(waiting?.["freeTimeRemainingMinutes"]).toBeLessThan(40);
+    expect(items[0]?.["stopId"]).toBe(s.pickupStopId);
+  });
+
+  it("saves terms per customer and per facility, and the rate applies", async () => {
+    const s = await scenario();
+    const terms = {
+      customerId: s.customerId,
+      freeTimeMinutes: 60,
+      hourlyRateCents: 9000,
+      billingIncrementMinutes: 30,
+      rounding: "up",
+      lateArrivalRule: "clock_from_arrival",
+      appointmentAnchor: "window_start",
+      billingEmail: "ap@northwind.example",
+    };
+    const saved = await api.call("/v1/detention/terms", { ...s.as, method: "PUT", json: terms });
+    expect(saved.status).toBe(200);
+    expect(await body(saved)).toMatchObject({ freeTimeMinutes: 60, locationId: null });
+    // saving again changes the same row
+    await api.call("/v1/detention/terms", {
+      ...s.as,
+      method: "PUT",
+      json: { ...terms, freeTimeMinutes: 90 },
+    });
+    const list = await body(await api.call("/v1/detention/terms", s.as));
+    expect(list["items"]).toHaveLength(1);
+
+    await press(s, "arrived", ago(4));
+    await press(s, "departed", ago(1));
+    const stop = await body(await api.call(`/v1/detention/stops/${s.pickupStopId}`, s.as));
+    // 3 hours waited, 90 minutes free: 90 minutes at 90 dollars per hour = 135
+    expect(stop["result"]).toMatchObject({ billableMinutes: 90, amountCents: 13500 });
+    expect(stop).toMatchObject({ rulesSource: "customer", hourlyRateCents: 9000 });
+
+    const forged = await api.call("/v1/detention/terms", {
+      ...s.as,
+      method: "PUT",
+      json: { ...terms, customerId: "11111111-1111-4111-8111-111111111111" },
+    });
+    expect(forged.status).toBe(400);
+  });
+
+  it("applies the free time of a facility and reports the figures", async () => {
+    const s = await scenario();
+    const set = await api.call(`/v1/detention/facilities/${s.locationId}`, {
+      ...s.as,
+      method: "PATCH",
+      json: { detentionFreeTimeMinutes: 30, geofenceRadiusM: 150 },
+    });
+    expect(set.status).toBe(204);
+    await press(s, "arrived", ago(4));
+    await press(s, "departed", ago(1));
+    const stop = await body(await api.call(`/v1/detention/stops/${s.pickupStopId}`, s.as));
+    expect(stop["result"]).toMatchObject({ billableMinutes: 150 });
+    expect(stop).toMatchObject({ rulesSource: "facility" });
+
+    const kpis = await body(await api.call("/v1/detention/kpis", s.as));
+    expect(kpis).toMatchObject({
+      finishedStops: 1,
+      stopsWithDetention: 1,
+      detentionHours: 2.5,
+      billableCents: 18750,
+      billedCents: 0,
+      paidCents: 0,
+      collectionRateBp: null,
+    });
+    expect((kpis["topFacilities"] as Json[])[0]).toMatchObject({ name: "Dallas DC", stops: 1 });
+  });
+});
+
+describe("claims", () => {
+  async function finished(s: Scenario) {
+    await press(s, "arrived", ago(4));
+    await press(s, "departed", ago(1));
+  }
+
+  it("makes one claim per finished stop, with the calculation frozen into it", async () => {
+    const s = await scenario();
+    const early = await api.call("/v1/detention/claims", {
+      ...s.as,
+      json: { stopId: s.pickupStopId },
+    });
+    expect(early.status).toBe(409);
+    expect((await body(early))["code"]).toBe("stop_not_finished");
+
+    await finished(s);
+    const made = await api.call("/v1/detention/claims", {
+      ...s.as,
+      json: { stopId: s.pickupStopId },
+    });
+    expect(made.status).toBe(201);
+    const claim = await body(made);
+    expect(claim).toMatchObject({
+      status: "draft",
+      billableMinutes: 60,
+      amountCents: 7500,
+      hourlyRateCents: 7500,
+    });
+    expect((claim["snapshot"] as Json)["engineVersion"]).toBe(1);
+    expect(((claim["snapshot"] as Json)["result"] as Json)["amountCents"]).toBe(7500);
+
+    const second = await api.call("/v1/detention/claims", {
+      ...s.as,
+      json: { stopId: s.pickupStopId },
+    });
+    expect(second.status).toBe(409);
+    expect((await body(second))["code"]).toBe("claim_exists");
+
+    // the events can no longer be changed once there is a claim
+    const change = await api.call(`/v1/detention/stops/${s.pickupStopId}/events`, {
+      ...s.as,
+      json: { type: "departed", occurredAt: ago(0.2) },
+    });
+    expect(change.status).toBe(409);
+  });
+
+  it("refuses a claim when the truck left within the free time", async () => {
+    const s = await scenario();
+    await press(s, "arrived", ago(3));
+    await press(s, "departed", ago(2));
+    const refused = await api.call("/v1/detention/claims", {
+      ...s.as,
+      json: { stopId: s.pickupStopId },
+    });
+    expect(refused.status).toBe(409);
+    expect((await body(refused))["code"]).toBe("no_detention");
+  });
+
+  it("follows the status model and records every change", async () => {
+    const s = await scenario();
+    await finished(s);
+    const claim = await body(
+      await api.call("/v1/detention/claims", { ...s.as, json: { stopId: s.pickupStopId } }),
+    );
+    const id = String(claim["id"]);
+    const move = (status: string) =>
+      api.call(`/v1/detention/claims/${id}/status`, { ...s.as, json: { status } });
+    // a draft cannot be paid: it has to be sent first
+    expect((await move("paid")).status).toBe(409);
+    await api.ownerRows("UPDATE detention_claim SET status = 'sent' WHERE id = $1", [id]);
+    expect((await move("disputed")).status).toBe(200);
+    expect((await move("paid")).status).toBe(200);
+    expect((await move("approved")).status).toBe(409);
+    const detail = await body(await api.call(`/v1/detention/claims/${id}`, s.as));
+    expect(detail).toMatchObject({ status: "paid", allowedStatuses: [] });
+    expect((detail["history"] as Json[]).map((entry) => entry["toStatus"])).toEqual([
+      "draft",
+      "disputed",
+      "paid",
+    ]);
+    const kpis = await body(await api.call("/v1/detention/kpis", s.as));
+    expect(kpis).toMatchObject({ billedCents: 7500, paidCents: 7500, collectionRateBp: 10000 });
+  });
+
+  it("keeps claims of another organization out of sight", async () => {
+    const a = await scenario();
+    const b = await scenario();
+    await finished(a);
+    const claim = await body(
+      await api.call("/v1/detention/claims", { ...a.as, json: { stopId: a.pickupStopId } }),
+    );
+    expect((await api.call(`/v1/detention/claims/${String(claim["id"])}`, b.as)).status).toBe(404);
+    const list = await body(await api.call("/v1/detention/claims", b.as));
+    expect(list["items"]).toEqual([]);
+    expect((await api.call(`/v1/detention/stops/${a.pickupStopId}`, b.as)).status).toBe(404);
+  });
+});

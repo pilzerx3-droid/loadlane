@@ -14,7 +14,12 @@ import {
   driverWithdrawAction,
   type DriverActionResult,
 } from "../app/driver-actions";
-import { DRIVER_FAILURE_MESSAGES, type DriverJobView as Job } from "../lib/driver-api";
+import {
+  DRIVER_FAILURE_MESSAGES,
+  type DriverDetentionView,
+  type DriverJobView as Job,
+} from "../lib/driver-api";
+import { DriverDetention } from "./driver-detention";
 import { DriverJobView } from "./driver-job-view";
 import { DriverUpload } from "./driver-upload";
 import { Notice } from "./notices";
@@ -34,7 +39,16 @@ type Reportable = (typeof DRIVER_REPORTABLE_STATUSES)[number];
  * The driver's page (ADR 0015). Nothing asks the browser for a location before the driver agreed
  * on the consent screen. Sharing only works while this page is open; the page says so.
  */
-export function DriverConsole({ token, initial }: { token: string; initial: Job }) {
+export function DriverConsole({
+  token,
+  initial,
+  detention,
+}: {
+  token: string;
+  initial: Job;
+  /** Present when the organization uses Loadlane Detention. */
+  detention?: DriverDetentionView | undefined;
+}) {
   const [job, setJob] = useState(initial);
   const [message, setMessage] = useState<string | undefined>();
   const [declined, setDeclined] = useState(false);
@@ -113,6 +127,9 @@ export function DriverConsole({ token, initial }: { token: string; initial: Job 
   return (
     <div className="space-y-5">
       <DriverJobView job={job} />
+      {detention?.enabled ? (
+        <DriverDetention token={token} initial={detention} sharing={sharing} />
+      ) : null}
       {message ? <Notice>{message}</Notice> : null}
 
       {!closed ? (

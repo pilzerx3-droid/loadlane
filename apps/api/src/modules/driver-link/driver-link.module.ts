@@ -13,6 +13,7 @@ import { DRIVER_ACCESS_SERVICE, DRIVER_LINK_SERVICE } from "./tokens.ts";
 @Module({
   imports: [DocumentsModule, EtaEngineModule],
   controllers: [DriverLinkController, DriverController],
+  exports: [DRIVER_ACCESS_SERVICE],
   providers: [
     {
       provide: DRIVER_LINK_SERVICE,

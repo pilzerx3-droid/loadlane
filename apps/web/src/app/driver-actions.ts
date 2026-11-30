@@ -4,8 +4,10 @@ import { CONSENT_TEXT_VERSION } from "@loadlane/shared";
 import { z } from "zod";
 import { getAuthDeps } from "../lib/deps";
 import {
+  driverDetentionSchema,
   driverJobSchema,
   driverRequest,
+  type DriverDetentionView,
   type DriverFailure,
   type DriverJobView,
 } from "../lib/driver-api";
@@ -60,4 +62,40 @@ export async function driverPositionAction(
     json: report,
   });
   return result.ok ? { ok: true } : result;
+}
+
+export type DriverDetentionResult =
+  { ok: true; view: DriverDetentionView } | { ok: false; reason: DriverFailure };
+
+/** Records an event of the Detention clock: a button press or a geofence crossing. */
+export async function driverDetentionEventAction(
+  token: string,
+  event: {
+    stopId: string;
+    type: string;
+    source: "driver" | "geofence";
+    occurredAt: string;
+    latitude?: number | null;
+    longitude?: number | null;
+    accuracyM?: number | null;
+  },
+): Promise<DriverDetentionResult> {
+  const result = await driverRequest({
+    apiUrl: getAuthDeps().config.apiUrl,
+    token,
+    path: "detention/events",
+    schema: driverDetentionSchema,
+    json: event,
+  });
+  return result.ok ? { ok: true, view: result.data } : result;
+}
+
+export async function driverDetentionRefreshAction(token: string): Promise<DriverDetentionResult> {
+  const result = await driverRequest({
+    apiUrl: getAuthDeps().config.apiUrl,
+    token,
+    path: "detention",
+    schema: driverDetentionSchema,
+  });
+  return result.ok ? { ok: true, view: result.data } : result;
 }

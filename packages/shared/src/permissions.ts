@@ -36,6 +36,8 @@ export const PERMISSIONS = [
   "tariff:manage",
   "report:read",
   "integration:manage",
+  "detention:read",
+  "detention:manage",
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -64,6 +66,8 @@ export const ROLE_PERMISSIONS: Readonly<Record<RoleKey, readonly Permission[]>> 
     "spot:read",
     "spot:manage",
     "tariff:read",
+    "detention:read",
+    "detention:manage",
   ],
   sales: [
     "organization:read",
@@ -83,6 +87,7 @@ export const ROLE_PERMISSIONS: Readonly<Record<RoleKey, readonly Permission[]>> 
     "tariff:read",
     "tariff:manage",
     "report:read",
+    "detention:read",
   ],
   carrier_user: ["organization:read"],
 };

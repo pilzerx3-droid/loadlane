@@ -18,6 +18,9 @@ export const meResponseSchema = z.object({
         name: z.string(),
         slug: z.string(),
         region: z.enum(["us", "eu"]),
+        modules: z
+          .array(z.string())
+          .describe("Optional modules switched on for the organization, for example detention"),
         roles: z.array(z.string()).describe("Roles the person holds in this organization"),
         permissions: z
           .array(z.enum(PERMISSIONS))
@@ -54,6 +57,7 @@ export class MeController {
           name: schema.organization.name,
           slug: schema.organization.slug,
           region: schema.organization.region,
+          modules: schema.organization.enabledModules,
           role: schema.membershipRole.roleKey,
         })
         .from(schema.membership)

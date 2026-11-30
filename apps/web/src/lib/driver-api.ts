@@ -1,3 +1,4 @@
+import { STOP_EVENT_TYPES } from "@loadlane/shared";
 import { z } from "zod";
 
 // The web app's side of the Driver Link API (ADR 0015). The token is the driver's only credential;
@@ -32,6 +33,47 @@ export const driverJobSchema = z.object({
 });
 
 export type DriverJobView = z.infer<typeof driverJobSchema>;
+
+const eventType = z.enum(STOP_EVENT_TYPES);
+
+/** The driver's Detention view (ADR 0026). Times only: drivers never see rates. */
+export const driverDetentionSchema = z.object({
+  enabled: z.boolean(),
+  sharing: z.boolean(),
+  stops: z.array(
+    z.object({
+      stopId: z.string(),
+      sequence: z.number().int(),
+      type: z.enum(["pickup", "delivery"]),
+      facility: z.object({
+        name: z.string(),
+        addressLine1: z.string(),
+        city: z.string(),
+        state: z.string(),
+        timezone: z.string(),
+      }),
+      appointmentStart: z.string(),
+      appointmentEnd: z.string(),
+      geofence: z
+        .object({ latitude: z.number(), longitude: z.number(), radiusM: z.number() })
+        .nullable(),
+      events: z.array(z.object({ type: eventType, source: z.string(), occurredAt: z.string() })),
+      nextEvents: z.array(eventType),
+      freeTimeMinutes: z.number(),
+      clock: z.object({
+        status: z.string(),
+        arrivedAt: z.string().nullable(),
+        departedAt: z.string().nullable(),
+        clockStartAt: z.string().nullable(),
+        freeTimeEndsAt: z.string().nullable(),
+        detentionMinutes: z.number(),
+        waitedMinutes: z.number(),
+      }),
+    }),
+  ),
+});
+
+export type DriverDetentionView = z.infer<typeof driverDetentionSchema>;
 
 export type DriverFailure =
   | "invalid"

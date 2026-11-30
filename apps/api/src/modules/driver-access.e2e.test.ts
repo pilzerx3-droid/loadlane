@@ -88,7 +88,7 @@ function driver(token: string, path: string, json?: unknown) {
   });
 }
 
-const agree = { textVersion: 1 };
+const agree = { textVersion: 2 };
 const reading = (overrides: Json = {}) => ({
   latitude: 32.78,
   longitude: -96.8,

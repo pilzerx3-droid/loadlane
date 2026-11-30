@@ -160,3 +160,13 @@ export {
   type StopEventSource,
   type StopEventType,
 } from "./detention.ts";
+export { distanceMeters, geofenceState, type Geofence, type LatLng } from "./geo.ts";
+export {
+  BILLED_CLAIM_STATUSES,
+  CLAIM_STATUSES,
+  CLAIM_STATUS_LABELS,
+  CLAIM_TRANSITIONS,
+  canClaimTransition,
+  isClaimStatus,
+  type ClaimStatus,
+} from "./detention-claim.ts";
