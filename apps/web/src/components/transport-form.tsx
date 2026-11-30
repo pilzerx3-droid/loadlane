@@ -241,7 +241,7 @@ export function TransportForm({
         }
         hint={
           describeFreightCode(freightCode) ??
-          "Equipment, country and mode in one code, for example TLDE02. It fills the two fields below."
+          "Equipment, country and mode in one code, for example ITUS02. It fills the two fields below."
         }
       >
         <Input
@@ -252,7 +252,7 @@ export function TransportForm({
           onChange={(event) => onCode(event.target.value)}
           autoComplete="off"
           className="font-mono uppercase"
-          placeholder="TLDE02"
+          placeholder="ITUS02"
           aria-invalid={invalid("freightCode") ?? (parsedCode && !parsedCode.ok ? true : undefined)}
           aria-describedby="freightCode-message"
         />

@@ -1,10 +1,10 @@
 # ADR 0025: Equipment, mode of transport and freight codes
 
-Status: Accepted (code letters other than TL and the mode digit 02 are proposed defaults, see below)
+Status: Accepted (letters adapted to the US market on 2026-11-30; digits other than 02 are proposed defaults, see below)
 
 ## Context
 
-Customers move freight in different ways: tank containers and tank trucks for loose liquid or powder goods, trucks for packaged goods, intermodal containers, combined road and rail transport, and air freight. Dispatchers also use short codes for a freight type, for example `TLDE02`: tank container (TL) in Germany (DE) by road (02). Loadlane is US-first, but the same organization may ship in other countries.
+Customers move freight in different ways: tank containers and tank trucks for loose liquid or powder goods, trucks for packaged goods, intermodal containers, combined road and rail transport, and air freight. Dispatchers also use short codes for a freight type, for example `ITUS02`: ISO tank container (IT) in the United States (US) by truck (02). Loadlane is US-first, but the same organization may ship in other countries.
 
 ## Decision
 
@@ -14,9 +14,13 @@ Customers move freight in different ways: tank containers and tank trucks for lo
 4. **One definition:** `packages/shared/src/freight-code.ts` (parse, compose, describe, resolve). The API, the CSV import (column `freight_code`) and the web form use it.
 5. **Where it shows:** transport form (typing a code fills the two selects; changing a select rebuilds the code with the same country), list column and filters (equipment, mode, search by code), detail page, API and webhooks payload fields, CSV import.
 
+## US letters
+
+The product owner first named `TL` for a tank container. In the US, TL means truckload (as in TL and LTL), so the letters now follow US trade terms: `IT` ISO tank container, `TK` tank truck (tanker), `DV` dry van or box truck for packaged goods, `IC` intermodal container, `AF` air freight. `TL` is still read when typed and stored as `IT`. Existing stored codes were rewritten by migration 0027. The labels are US terms too: "Truck (road)" and "Intermodal (truck and rail)".
+
 ## Assumptions to confirm
 
-Given by the product owner: `TL` = tank container, `02` = road. Proposed by us and open for confirmation: `TT` tank truck, `PT` truck for packaged goods, `CT` intermodal container or swap body, `AC` air cargo; `01` rail, `03` combined, `04` air. If the company already has a code list, it replaces these defaults in `freight-code.ts` (one place); stored codes then need a data check. Per-organization code lists are not built yet.
+Given by the product owner: `02` = road (and the idea of TL for tank container, see above). Proposed by us and open for confirmation: the letters `IT`, `TK`, `DV`, `IC`, `AF` and the digits `01` rail, `03` intermodal, `04` air. If the company already has a code list, it replaces these defaults in `freight-code.ts` (one place); stored codes then need a data check. Per-organization code lists are not built yet.
 
 ## Consequences
 

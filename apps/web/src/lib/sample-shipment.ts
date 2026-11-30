@@ -101,7 +101,7 @@ export async function createSampleShipment(
       quoteId: "",
       equipment: "",
       transportMode: "",
-      freightCode: "PTUS02",
+      freightCode: "DVUS02",
       stops: [
         { ...pickup, locationId: pickupPlace },
         { ...delivery, locationId: deliveryPlace },

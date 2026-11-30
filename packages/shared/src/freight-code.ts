@@ -1,10 +1,12 @@
 // How freight is moved (ADR 0025): the kind of equipment, the mode of transport and the short
-// freight code that names both together with a country, for example TLDE02 = tank container (TL)
-// in Germany (DE) by road (02). This file is the only definition: the API validates against it,
+// freight code that names both together with a country, for example ITUS02 = ISO tank
+// container (IT) in the United States (US) by truck (02). This file is the only definition: the API validates against it,
 // the database stores the values as text with a format check, and the web app decodes codes from it.
 //
-// Only TL and 02 were given by the product owner. The other codes below are proposed defaults and
-// are marked as such in the ADR until the product owner confirms or changes them.
+// The letters follow US trade terms (ISO tank, tanker, dry van, intermodal, air freight). The product
+// owner first named TL for a tank container; in the US "TL" means truckload, so IT is the code and TL
+// is still accepted when typed (it is rewritten to IT). 02 for road was given; the other digits and
+// letters are proposed defaults, marked as such in the ADR.
 
 export const EQUIPMENT_TYPES = [
   "tank_container",
@@ -17,21 +19,24 @@ export const EQUIPMENT_TYPES = [
 export type EquipmentType = (typeof EQUIPMENT_TYPES)[number];
 
 export const EQUIPMENT_LABELS: Record<EquipmentType, string> = {
-  tank_container: "Tank container",
-  tank_truck: "Tank truck (bulk liquid or powder)",
-  packaged_truck: "Truck for packaged goods",
-  container: "Intermodal container or swap body",
-  air_cargo: "Air cargo",
+  tank_container: "ISO tank container",
+  tank_truck: "Tank truck (liquid or dry bulk)",
+  packaged_truck: "Dry van or box truck (packaged goods)",
+  container: "Intermodal container",
+  air_cargo: "Air freight",
 };
 
-/** The two letters at the start of a freight code. TL is given; the rest are proposed. */
+/** The two letters at the start of a freight code, from US trade terms. */
 export const EQUIPMENT_CODES: Record<EquipmentType, string> = {
-  tank_container: "TL",
-  tank_truck: "TT",
-  packaged_truck: "PT",
-  container: "CT",
-  air_cargo: "AC",
+  tank_container: "IT",
+  tank_truck: "TK",
+  packaged_truck: "DV",
+  container: "IC",
+  air_cargo: "AF",
 };
+
+/** Older spellings that are still read and rewritten to the current code. */
+const EQUIPMENT_ALIASES: Record<string, EquipmentType> = { TL: "tank_container" };
 
 export const TRANSPORT_MODES = ["rail", "road", "combined", "air"] as const;
 
@@ -39,8 +44,8 @@ export type TransportMode = (typeof TRANSPORT_MODES)[number];
 
 export const TRANSPORT_MODE_LABELS: Record<TransportMode, string> = {
   rail: "Rail",
-  road: "Road",
-  combined: "Combined (road and rail)",
+  road: "Truck (road)",
+  combined: "Intermodal (truck and rail)",
   air: "Air",
 };
 
@@ -86,19 +91,21 @@ export function equipmentAllowsMode(equipment: EquipmentType, mode: TransportMod
   return EQUIPMENT_MODES[equipment].includes(mode);
 }
 
-/** Reads a freight code such as TLDE02. Upper and lower case and surrounding spaces are accepted. */
+/** Reads a freight code such as ITUS02. Upper and lower case and surrounding spaces are accepted. */
 export function parseFreightCode(text: string): FreightCodeResult {
   const code = text.trim().toUpperCase();
   if (!FREIGHT_CODE_PATTERN.test(code)) {
     return {
       ok: false,
       reason:
-        "A freight code has 2 letters for the equipment, 2 for the country and 2 digits for the mode, like TLDE02.",
+        "A freight code has 2 letters for the equipment, 2 for the country and 2 digits for the mode, like ITUS02.",
     };
   }
   const equipmentCode = code.slice(0, 2);
   const modeCode = code.slice(4);
-  const equipment = EQUIPMENT_TYPES.find((type) => EQUIPMENT_CODES[type] === equipmentCode);
+  const equipment =
+    EQUIPMENT_TYPES.find((type) => EQUIPMENT_CODES[type] === equipmentCode) ??
+    EQUIPMENT_ALIASES[equipmentCode];
   if (!equipment) return { ok: false, reason: `Unknown equipment code ${equipmentCode}.` };
   const mode = TRANSPORT_MODES.find((type) => MODE_CODES[type] === modeCode);
   if (!mode) return { ok: false, reason: `Unknown mode code ${modeCode}.` };
@@ -130,7 +137,7 @@ const regionNames = (() => {
   }
 })();
 
-/** "Tank container, Germany, by road" for a valid code; undefined for an invalid one. */
+/** "ISO tank container, Germany, truck (road)" for a valid code; undefined for an invalid one. */
 export function describeFreightCode(text: string): string | undefined {
   const parsed = parseFreightCode(text);
   if (!parsed.ok) return undefined;
@@ -183,7 +190,8 @@ export function resolveFreight(fields: FreightFields): FreightResolution {
         errors.push({ path: "transportMode", message: "does not match the freight code" });
       equipment = parsed.equipment;
       transportMode = parsed.mode;
-      freightCode = fields.freightCode.trim().toUpperCase();
+      // Stored in the current spelling, whatever was typed.
+      freightCode = composeFreightCode(parsed.equipment, parsed.country, parsed.mode) ?? null;
     }
   } else if (
     equipment !== null &&

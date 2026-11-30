@@ -115,12 +115,12 @@ describe("freight fields", () => {
   it("sends the code in upper case and empty fields as null", () => {
     const data = new FormData();
     data.set("customerId", CUSTOMER);
-    data.set("freightCode", "tlde02");
+    data.set("freightCode", "itde02");
     data.set("equipment", "");
     const values = parseTransportForm(data);
-    expect(values.freightCode).toBe("TLDE02");
+    expect(values.freightCode).toBe("ITDE02");
     const { input } = buildTransportInput({ ...filled(), ...values, stops: filled().stops }, zones);
-    expect(input).toMatchObject({ freightCode: "TLDE02", equipment: null, transportMode: null });
+    expect(input).toMatchObject({ freightCode: "ITDE02", equipment: null, transportMode: null });
     expect(buildTransportInput(filled(), zones).input).toMatchObject({ freightCode: null });
   });
 });

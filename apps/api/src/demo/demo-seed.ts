@@ -11,7 +11,7 @@ import type { TransportStatus } from "@loadlane/shared";
 // estimated arrivals and no integration results: those only exist when real sources send them.
 
 /** A mix of equipment and modes so the demo shows the freight codes (ADR 0025). */
-const DEMO_FREIGHT_CODES = ["PTUS02", "TLUS02", "TTUS02", "CTUS03"] as const;
+const DEMO_FREIGHT_CODES = ["DVUS02", "ITUS02", "TKUS02", "ICUS03"] as const;
 
 export const DEMO_PREFIX = "[Demo] ";
 

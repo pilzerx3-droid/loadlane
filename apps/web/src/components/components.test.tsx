@@ -241,7 +241,7 @@ describe("TransportsList", () => {
     purchaseOrder: null,
     equipment: "tank_container",
     transportMode: "road",
-    freightCode: "TLDE02",
+    freightCode: "ITDE02",
     origin: {
       city: "Dallas",
       state: "TX",
@@ -281,9 +281,9 @@ describe("TransportsList", () => {
 
   it("shows the freight code of a transport and offers equipment and mode filters", () => {
     const markup = html(<TransportsList {...base} items={[item]} />);
-    expect(markup).toContain("TLDE02");
-    expect(markup).toContain("Tank container");
-    expect(markup).toContain("Combined (road and rail)");
+    expect(markup).toContain("ITDE02");
+    expect(markup).toContain("ISO tank container");
+    expect(markup).toContain("Intermodal (truck and rail)");
     expect(markup).toContain("Air");
     const filtered = html(
       <TransportsList {...base} items={[item]} total={80} equipment="tank_container" />,

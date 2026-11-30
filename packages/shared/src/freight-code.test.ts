@@ -12,30 +12,35 @@ import {
 
 describe("freight code", () => {
   it("reads the example from the product owner: tank container, Germany, road", () => {
-    expect(parseFreightCode("TLDE02")).toEqual({
+    expect(parseFreightCode("ITDE02")).toEqual({
       ok: true,
       equipment: "tank_container",
       country: "DE",
       mode: "road",
     });
-    expect(parseFreightCode(" tlde02 ")).toMatchObject({ ok: true, country: "DE" });
+    expect(parseFreightCode(" itde02 ")).toMatchObject({ ok: true, country: "DE" });
   });
 
   it("rejects the wrong shape, unknown parts and impossible pairs", () => {
-    expect(parseFreightCode("TLDE2").ok).toBe(false);
+    expect(parseFreightCode("ITDE2").ok).toBe(false);
     expect(parseFreightCode("TL-DE-02").ok).toBe(false);
     expect(parseFreightCode("ZZDE02")).toMatchObject({ ok: false });
-    expect(parseFreightCode("TLDE99")).toMatchObject({ ok: false });
+    expect(parseFreightCode("ITDE99")).toMatchObject({ ok: false });
     // a tank truck is a road vehicle; an air code for it makes no sense
-    expect(parseFreightCode("TTDE04")).toMatchObject({ ok: false });
-    expect(parseFreightCode("ACDE02")).toMatchObject({ ok: false });
+    expect(parseFreightCode("TKDE04")).toMatchObject({ ok: false });
+    expect(parseFreightCode("AFDE02")).toMatchObject({ ok: false });
   });
 
   it("composes and decodes", () => {
-    expect(composeFreightCode("tank_container", "de", "road")).toBe("TLDE02");
+    expect(composeFreightCode("tank_container", "de", "road")).toBe("ITDE02");
     expect(composeFreightCode("tank_container", "DEU", "road")).toBeUndefined();
-    expect(describeFreightCode("TLDE02")).toBe("Tank container, Germany, road");
+    expect(describeFreightCode("ITDE02")).toBe("ISO tank container, Germany, truck (road)");
     expect(describeFreightCode("nonsense")).toBeUndefined();
+  });
+
+  it("still reads the old TL spelling and stores the US code", () => {
+    expect(parseFreightCode("TLUS02")).toMatchObject({ ok: true, equipment: "tank_container" });
+    expect(resolveFreight({ freightCode: "tlus02" })).toMatchObject({ freightCode: "ITUS02" });
   });
 
   it("keeps every code unique", () => {
@@ -56,16 +61,16 @@ describe("freight code", () => {
 
 describe("resolveFreight", () => {
   it("fills equipment and mode from a code", () => {
-    expect(resolveFreight({ freightCode: "tlde02" })).toEqual({
+    expect(resolveFreight({ freightCode: "itde02" })).toEqual({
       ok: true,
       equipment: "tank_container",
       transportMode: "road",
-      freightCode: "TLDE02",
+      freightCode: "ITDE02",
     });
   });
 
   it("reports a code that disagrees with the fields", () => {
-    const result = resolveFreight({ freightCode: "TLDE02", transportMode: "air" });
+    const result = resolveFreight({ freightCode: "ITDE02", transportMode: "air" });
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.errors[0]?.path).toBe("transportMode");
   });
