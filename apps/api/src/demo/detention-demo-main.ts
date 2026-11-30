@@ -3,7 +3,8 @@ import pg from "pg";
 import { loadApiConfig, loadEnvFileIfPresent } from "../config/env.ts";
 import { seedDetentionDemo } from "./detention-demo-seed.ts";
 
-// Development tool: switches Loadlane Detention on for one organization and fills it with labeled\n// sample data (see detention-demo-seed.ts).
+// Development tool: switches Loadlane Detention on for one organization and fills it with labeled
+// sample data (see detention-demo-seed.ts).
 // The owner connection is used only to find the organization and one active member; all data is
 // written through the application connection under row-level security.
 

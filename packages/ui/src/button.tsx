@@ -15,7 +15,8 @@ export const buttonVariants = cva(
         primary: "border border-accent bg-accent text-accent-foreground hover:brightness-95",
         outline:
           "border border-border bg-transparent text-foreground hover:border-muted-foreground",
-        solid: "border border-foreground bg-foreground text-background hover:opacity-90",
+        solid:
+          "border border-foreground bg-foreground text-background hover:opacity-90 [.driver-app_&]:border-accent [.driver-app_&]:bg-accent [.driver-app_&]:text-accent-foreground",
         ghost:
           "border border-transparent text-muted-foreground hover:bg-muted hover:text-foreground",
       },

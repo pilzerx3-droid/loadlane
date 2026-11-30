@@ -7,7 +7,9 @@ import { quoteListSchema } from "../lib/quotes";
 import { tenderListSchema } from "../lib/spot";
 import { roleLabel } from "../components/members-table";
 import { NotConfiguredScreen, Notice, ProblemScreen, SignedOutScreen } from "../components/notices";
+import { DashboardDetentionCard } from "../components/dashboard-detention-card";
 import { apiRequest } from "../lib/api-client";
+import { boardSchema, callDetention, detentionEnabled, kpiSchema } from "../lib/detention-api";
 import { getAuthDeps } from "../lib/deps";
 import { getViewer } from "../lib/viewer";
 
@@ -77,6 +79,15 @@ export default async function OverviewPage({
       ? sentQuotes.data.items.filter((item) => item.expired).length
       : undefined,
   };
+  const activeViewer = { ...viewer, active: viewer.active };
+  const showDetention =
+    detentionEnabled(activeViewer) && viewer.active.permissions.includes("detention:read");
+  const [detentionBoard, detentionKpis] = showDetention
+    ? await Promise.all([
+        callDetention(activeViewer, "/v1/detention/board", boardSchema),
+        callDetention(activeViewer, "/v1/detention/kpis", kpiSchema),
+      ])
+    : [undefined, undefined];
   const firstName = viewer.user.displayName.split(/\s+/)[0] ?? viewer.user.displayName;
 
   return (
@@ -116,23 +127,31 @@ export default async function OverviewPage({
             </Card>
           )}
         </div>
-        <Card>
-          <CardHeader>
-            <CardTitle>Your access</CardTitle>
-          </CardHeader>
-          <CardDescription className="mb-3">Your roles in {viewer.active.name}</CardDescription>
-          {viewer.active.roles.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              You have no role yet. Ask an administrator to assign one.
-            </p>
-          ) : (
-            <p className="flex flex-wrap gap-1.5">
-              {viewer.active.roles.map((role) => (
-                <Badge key={role}>{roleLabel(role)}</Badge>
-              ))}
-            </p>
-          )}
-        </Card>
+        <div className="space-y-4">
+          {showDetention ? (
+            <DashboardDetentionCard
+              board={detentionBoard?.ok ? detentionBoard.data.items : undefined}
+              kpis={detentionKpis?.ok ? detentionKpis.data : undefined}
+            />
+          ) : null}
+          <Card>
+            <CardHeader>
+              <CardTitle>Your access</CardTitle>
+            </CardHeader>
+            <CardDescription className="mb-3">Your roles in {viewer.active.name}</CardDescription>
+            {viewer.active.roles.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                You have no role yet. Ask an administrator to assign one.
+              </p>
+            ) : (
+              <p className="flex flex-wrap gap-1.5">
+                {viewer.active.roles.map((role) => (
+                  <Badge key={role}>{roleLabel(role)}</Badge>
+                ))}
+              </p>
+            )}
+          </Card>
+        </div>
       </div>
     </AppShell>
   );

@@ -22,7 +22,13 @@ import {
   type TransportFormValues,
 } from "../lib/transport-form";
 import { requireOrganizationPage, type ActiveViewer } from "../lib/viewer";
-import { detentionEnabled, driverListSchema } from "../lib/detention-api";
+import {
+  callDetention,
+  detentionEnabled,
+  driverListSchema,
+  transportStopsSchema,
+} from "../lib/detention-api";
+import { TransportDetentionCard } from "./transport-detention-card";
 import { AppShell } from "./app-shell";
 import { DocumentsCard } from "./documents-card";
 import { DriverLinksCard } from "./driver-links-card";
@@ -324,6 +330,10 @@ export async function TransportDetailPage({ id, problem }: { id: string; problem
     trackingLinkListSchema,
   );
   const eta = await call(viewer, `/v1/transports/${id}/eta`, etaSchema);
+  const detentionStops =
+    detentionEnabled(viewer) && viewer.active.permissions.includes("detention:read")
+      ? await callDetention(viewer, `/v1/detention/transports/${id}`, transportStopsSchema)
+      : undefined;
   const timeZone = transport.stops[0]?.location.timezone ?? "UTC";
   return (
     <AppShell viewer={viewer}>
@@ -379,6 +389,11 @@ export async function TransportDetailPage({ id, problem }: { id: string; problem
       ) : documents ? (
         <div className="mt-5">
           <Notice>The documents could not be loaded right now.</Notice>
+        </div>
+      ) : null}
+      {detentionStops?.ok ? (
+        <div className="mt-5">
+          <TransportDetentionCard stops={detentionStops.data.items} />
         </div>
       ) : null}
       {driverLinks.ok ? (

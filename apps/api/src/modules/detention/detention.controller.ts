@@ -85,6 +85,16 @@ export class DetentionController {
     return this.service.kpis(contextOf(request), from, to);
   }
 
+  @Get("transports/:id")
+  @RequirePermissions("detention:read")
+  @ApiRoute({
+    summary: "The stops of one transport with the waiting clock and claim of each",
+    response: looseResponse,
+  })
+  transportStops(@Req() request: TenantRequest, @Param("id", idParam()) id: string) {
+    return this.service.transportStops(contextOf(request), id);
+  }
+
   @Get("stops/:id")
   @RequirePermissions("detention:read")
   @ApiRoute({

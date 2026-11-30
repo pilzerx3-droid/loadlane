@@ -356,6 +356,21 @@ describe("dispatcher, board, terms and key figures", () => {
     expect(items[0]?.["stopId"]).toBe(s.pickupStopId);
   });
 
+  it("lists the stops of one transport in route order, and never those of another organization", async () => {
+    const s = await scenario();
+    const other = await scenario();
+    await press(s, "arrived", ago(1.5));
+    const listed = await body(await api.call(`/v1/detention/transports/${s.transportId}`, s.as));
+    const items = listed["items"] as Json[];
+    expect(items.length).toBeGreaterThanOrEqual(1);
+    expect(items[0]).toMatchObject({ stopId: s.pickupStopId, phase: "waiting" });
+    // asking with another organization's transport id finds nothing
+    const foreign = await body(
+      await api.call(`/v1/detention/transports/${other.transportId}`, s.as),
+    );
+    expect(foreign["items"]).toEqual([]);
+  });
+
   it("assigns a driver to a transport and shows the name on the board", async () => {
     const s = await scenario();
     const driverResponse = await api.call("/v1/detention/drivers", {

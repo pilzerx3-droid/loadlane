@@ -344,6 +344,8 @@ export async function renderClaimPdf(data: ClaimPdfData): Promise<Uint8Array> {
     { color: GREY },
   );
 
+  // The heading stays with its map: make room for both before writing either.
+  writer.need(260);
   writer.heading("Where the truck was");
   drawMap(writer, data);
 

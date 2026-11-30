@@ -9,7 +9,7 @@ import {
 } from "@loadlane/shared";
 import { Button, Card } from "@loadlane/ui";
 import { driverDetentionEventAction } from "../app/driver-actions";
-import { clockView, formatDuration } from "../lib/detention-clock";
+import { clockView, formatDuration, type ClockView } from "../lib/detention-clock";
 import { DRIVER_FAILURE_MESSAGES, type DriverDetentionView } from "../lib/driver-api";
 import { Notice } from "./notices";
 
@@ -19,9 +19,14 @@ type Stop = View["stops"][number];
 /** How many readings in a row must agree before the geofence records arrival or departure. */
 const AGREEING_READINGS = 2;
 
-function useNow(intervalMs: number): Date {
-  const [now, setNow] = useState(() => new Date());
+/**
+ * The current time, ticking. It is empty on the server and during the first render in the browser, so
+ * the server's page and the browser's first render always agree; the clock appears right after.
+ */
+function useNow(intervalMs: number): Date | null {
+  const [now, setNow] = useState<Date | null>(null);
   useEffect(() => {
+    setNow(new Date());
     const id = setInterval(() => setNow(new Date()), intervalMs);
     return () => clearInterval(id);
   }, [intervalMs]);
@@ -132,11 +137,13 @@ export function DriverDetention({
   if (!view.enabled || view.stops.length === 0) return null;
   const shown = current ?? view.stops[view.stops.length - 1];
   if (!shown) return null;
-  const clock = clockView(shown.clock, now);
+  const clock: ClockView = now
+    ? clockView(shown.clock, now)
+    : { phase: "before_arrival", displayMs: null, headline: "Starting the clock…" };
   const timeZone = shown.facility.timezone;
 
   return (
-    <Card className="space-y-4 p-4" aria-label="Waiting time">
+    <Card className="space-y-4 rounded-[1.75rem] p-5 shadow-sm" aria-label="Waiting time">
       <div>
         <p className="font-mono text-xs text-muted-foreground uppercase">
           Stop {shown.sequence} · {shown.type === "pickup" ? "Pickup" : "Delivery"}
@@ -151,13 +158,17 @@ export function DriverDetention({
       </div>
 
       <div
-        className={`rounded-control border p-4 text-center ${
-          clock.phase === "detention" ? "border-danger bg-danger/10" : "border-border"
+        className={`rounded-[1.5rem] border p-5 text-center ${
+          clock.phase === "detention"
+            ? "border-danger bg-danger/10"
+            : clock.phase === "free_time"
+              ? "border-accent/60 bg-accent/10"
+              : "border-border bg-muted"
         }`}
         aria-live="polite"
       >
         {clock.displayMs !== null ? (
-          <p className="font-mono text-4xl font-semibold tabular-nums">
+          <p className="font-mono text-5xl font-semibold tabular-nums">
             {clock.phase === "detention" ? "+" : ""}
             {formatDuration(clock.displayMs)}
           </p>

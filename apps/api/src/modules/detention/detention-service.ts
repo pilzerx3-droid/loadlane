@@ -420,6 +420,32 @@ export class DetentionService {
     });
   }
 
+  /** The stops of one transport in route order, with the clock and claim of each (for the transport page). */
+  async transportStops(
+    context: DetentionContext,
+    transportId: string,
+    now = new Date(),
+  ): Promise<{ items: BoardItem[] }> {
+    return this.inside(context, async (client) => {
+      const ids = await client.query<{ id: string }>(
+        "SELECT id FROM stop WHERE transport_id = $1 ORDER BY sequence",
+        [transportId],
+      );
+      const contexts = await loadStopContexts(
+        client,
+        ids.rows.map((row) => row.id),
+      );
+      const claims = await this.claimsByStop(
+        client,
+        contexts.map((item) => item.stopId),
+      );
+      const bySequence = [...contexts].sort((a, b) => a.sequence - b.sequence);
+      return {
+        items: bySequence.map((item) => this.boardItem(item, now, claims.get(item.stopId) ?? null)),
+      };
+    });
+  }
+
   private async claimsByStop(
     client: pg.PoolClient,
     stopIds: readonly string[],

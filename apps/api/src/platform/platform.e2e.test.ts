@@ -361,6 +361,7 @@ describe("OpenAPI document", () => {
       "DetentionController.send",
       "DetentionController.stop",
       "DetentionController.terms",
+      "DetentionController.transportStops",
       "DetentionController.updateDriver",
       "DetentionController.updateFacility",
       "DetentionDriverController.record",

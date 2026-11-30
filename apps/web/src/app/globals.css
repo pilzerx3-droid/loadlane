@@ -33,6 +33,36 @@
   }
 }
 
+/*
+ * The driver app (/d/<token>, /s/<token>, /t/<token>): a dark, high-contrast phone look with big round
+ * controls, readable in a cab at night. Same tokens, redefined for this subtree only.
+ */
+.driver-app {
+  color-scheme: dark;
+  --background: #101214;
+  --card: #1a1d20;
+  --foreground: #f4f5f2;
+  --muted: rgb(127 127 127 / 0.22);
+  --muted-foreground: #9ca0a4;
+  --border: rgb(255 255 255 / 0.1);
+  --accent: #f2d12b;
+  --accent-foreground: #15130a;
+  --positive: #7fd34a;
+  --warning: #ffb020;
+  --danger: #ff8a80;
+  --ring: #f2d12b;
+  --radius-card: 1.5rem;
+  --radius-control: 9999px;
+  background-color: var(--background);
+  color: var(--foreground);
+  min-height: 100vh;
+}
+.driver-app button,
+.driver-app input,
+.driver-app select {
+  border-radius: 9999px;
+}
+
 /* The guided tour marks the field a step asks for. */
 .tour-highlight {
   outline: 3px solid var(--color-accent);

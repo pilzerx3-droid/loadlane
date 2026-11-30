@@ -64,6 +64,8 @@ const boardItemSchema = z.object({
 });
 export type BoardItem = z.infer<typeof boardItemSchema>;
 
+export const transportStopsSchema = z.object({ items: z.array(boardItemSchema) });
+
 export const boardSchema = z.object({ generatedAt: z.string(), items: z.array(boardItemSchema) });
 
 export const kpiSchema = z.object({

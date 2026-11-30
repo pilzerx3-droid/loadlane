@@ -35,16 +35,18 @@ export default async function DriverPage({ params }: { params: Promise<{ token: 
       })
     : undefined;
   return (
-    <main className="mx-auto w-full max-w-md px-4 py-6">
-      {result.ok ? (
-        <DriverConsole
-          token={token}
-          initial={result.data}
-          detention={detention?.ok ? detention.data : undefined}
-        />
-      ) : (
-        <Notice>{DRIVER_FAILURE_MESSAGES[result.reason]}</Notice>
-      )}
-    </main>
+    <div className="driver-app">
+      <main className="mx-auto w-full max-w-md px-4 py-6">
+        {result.ok ? (
+          <DriverConsole
+            token={token}
+            initial={result.data}
+            detention={detention?.ok ? detention.data : undefined}
+          />
+        ) : (
+          <Notice>{DRIVER_FAILURE_MESSAGES[result.reason]}</Notice>
+        )}
+      </main>
+    </div>
   );
 }
