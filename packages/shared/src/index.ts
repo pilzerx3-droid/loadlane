@@ -161,6 +161,16 @@ export {
   type StopEventType,
 } from "./detention.ts";
 export { csvCell, toCsv, type CsvCell } from "./csv.ts";
+export {
+  EVIDENCE_LABELS,
+  assessEvidence,
+  trailHasImpossibleJump,
+  trustedTrail,
+  type EvidenceAssessment,
+  type EvidenceEvent,
+  type EvidenceLevel,
+  type TrailPoint,
+} from "./evidence.ts";
 export { distanceMeters, geofenceState, type Geofence, type LatLng } from "./geo.ts";
 export {
   BILLED_CLAIM_STATUSES,

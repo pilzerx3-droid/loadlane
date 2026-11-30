@@ -673,6 +673,104 @@ describe("claims", () => {
   });
 });
 
+describe("evidence and tamper evidence (ADR 0028)", () => {
+  // What someone with full database rights could do: the append-only trigger is switched off first.
+  const tamper = (statement: string) =>
+    api.ownerRows(
+      `ALTER TABLE stop_event DISABLE TRIGGER USER; ${statement}; ALTER TABLE stop_event ENABLE TRIGGER USER`,
+    );
+  const stopOf = async (s: Scenario) =>
+    body(await api.call(`/v1/detention/stops/${s.pickupStopId}`, s.as));
+  const gradeOf = (detail: Json, type: string) =>
+    ((detail["evidence"] as Json[]).find((item) => item["type"] === type) ?? {})["level"];
+
+  it("seals every event into a chain that verifies, for driver and dispatcher entries", async () => {
+    const s = await scenario();
+    await press(s, "arrived", ago(3));
+    await press(s, "docked", ago(2));
+    await api.call(`/v1/detention/stops/${s.pickupStopId}/events`, {
+      ...s.as,
+      json: { type: "departed", occurredAt: ago(1), note: "Phone call" },
+    });
+    const detail = await stopOf(s);
+    expect(detail["chain"]).toMatchObject({ status: "intact", sealed: 3, unsealed: 0 });
+    const head = (detail["chain"] as Json)["head"];
+    expect(String(head)).toMatch(/^[0-9a-f]{64}$/);
+    // asking again gives the same head: nothing changes by looking
+    expect(((await stopOf(s))["chain"] as Json)["head"]).toBe(head);
+  });
+
+  it("notices when a stored time is changed afterwards, and when an event is removed", async () => {
+    const s = await scenario();
+    await press(s, "arrived", ago(3));
+    await press(s, "departed", ago(1));
+    expect((await stopOf(s))["chain"]).toMatchObject({ status: "intact" });
+
+    // someone with database access moves the arrival two hours earlier
+    await tamper(
+      `UPDATE stop_event SET occurred_at = occurred_at - interval '2 hours' WHERE stop_id = '${s.pickupStopId}' AND type = 'arrived'`,
+    );
+    const changed = (await stopOf(s))["chain"] as Json;
+    expect(changed["status"]).toBe("broken");
+    expect(String(changed["problem"])).toContain("no longer matches");
+
+    const t = await scenario();
+    await press(t, "arrived", ago(3));
+    await press(t, "docked", ago(2));
+    await press(t, "departed", ago(1));
+    await tamper(`DELETE FROM stop_event WHERE stop_id = '${t.pickupStopId}' AND type = 'docked'`);
+    expect(((await stopOf(t))["chain"] as Json)["status"]).toBe("broken");
+
+    const u = await scenario();
+    await press(u, "arrived", ago(3));
+    await api.ownerRows(
+      `INSERT INTO stop_event (organization_id, stop_id, type, source, occurred_at, recorded_by_user_id)
+       SELECT $1, $2, 'departed', 'dispatcher', now(), user_id FROM membership WHERE organization_id = $1 LIMIT 1`,
+      [u.organizationId, u.pickupStopId],
+    );
+    expect(((await stopOf(u))["chain"] as Json)["status"]).toBe("broken");
+  });
+
+  it("grades a tap far from the time it states as weak, and a prompt report with a fitting position higher", async () => {
+    const s = await scenario();
+    await driver(s.token, "consent", { textVersion: 2 });
+    // pressed now, but states it happened three hours ago: the time rests on the device's word
+    await press(s, "arrived", ago(3));
+    const backdated = await stopOf(s);
+    expect(gradeOf(backdated, "arrived")).toBe("weak");
+    const reasons = ((backdated["evidence"] as Json[])[0]?.["reasons"] as string[]).join(" ");
+    expect(reasons).toContain("rests on the device clock");
+
+    const t = await scenario();
+    await driver(t.token, "consent", { textVersion: 2 });
+    const inside = await driver(t.token, "detention/events", {
+      stopId: t.pickupStopId,
+      type: "arrived",
+      source: "geofence",
+      occurredAt: new Date().toISOString(),
+      latitude: 32.7768,
+      longitude: -96.797,
+      accuracyM: 10,
+    });
+    expect(inside.status).toBe(200);
+    expect(gradeOf(await stopOf(t), "arrived")).toBe("supported");
+  });
+
+  it("freezes the grade and the seal into the claim, and lists them in the claim detail", async () => {
+    const s = await scenario();
+    await press(s, "arrived", ago(4));
+    await press(s, "departed", ago(1));
+    const claim = await body(
+      await api.call("/v1/detention/claims", { ...s.as, json: { stopId: s.pickupStopId } }),
+    );
+    const snapshot = claim["snapshot"] as Json;
+    expect(snapshot["chain"]).toMatchObject({ status: "intact", sealed: 2 });
+    const evidence = snapshot["evidence"] as Json[];
+    expect(evidence.map((item) => item["type"]).sort()).toEqual(["arrived", "departed"]);
+    expect(evidence.every((item) => item["level"] === "weak")).toBe(true);
+  });
+});
+
 describe("automatic draft claims (ADR 0027)", () => {
   const automation = () =>
     api.app.get<DetentionAutomationService>(DETENTION_AUTOMATION_SERVICE, { strict: false });

@@ -22,6 +22,14 @@ import {
   type StopContext,
   type StoredStopEvent,
 } from "./detention-core.ts";
+import {
+  appendStopEvent,
+  gradeEvents,
+  loadTrail,
+  verifyChain,
+  type ChainReport,
+  type EventEvidence,
+} from "./evidence-chain.ts";
 
 type Row = Record<string, unknown>;
 
@@ -57,6 +65,10 @@ export interface StopDetail extends Omit<BoardItem, "phase" | "freeTimeRemaining
   rules: DetentionRules;
   billingEmail: string | null;
   events: StoredStopEvent[];
+  /** How well each event is backed up (ADR 0028). */
+  evidence: EventEvidence[];
+  /** Whether the stored events still match their seals. */
+  chain: ChainReport;
   claim: { id: string; status: ClaimStatus; amountCents: number } | null;
 }
 
@@ -509,12 +521,15 @@ export class DetentionService {
       const { phase: _phase, freeTimeRemainingMinutes: _remaining, ...rest } = board;
       void _phase;
       void _remaining;
+      const trail = await loadTrail(client, item);
       return {
         ...rest,
         sequence: item.sequence,
         rules: item.rules,
         billingEmail: item.billingEmail,
         events: item.events,
+        evidence: gradeEvents(item.events, item.facility, trail),
+        chain: await verifyChain(client, stopId),
         claim,
       };
     });
@@ -546,20 +561,22 @@ export class DetentionService {
           message: "This stop already has a claim, so its events can no longer be changed.",
         });
       }
-      const inserted = await client.query<{ id: string }>(
-        `INSERT INTO stop_event (organization_id, stop_id, type, source, occurred_at, recorded_by_user_id, note)
-         VALUES ($1, $2, $3, 'dispatcher', $4, $5, $6) RETURNING id`,
-        [
-          context.organizationId,
-          stopId,
-          input.type,
-          input.occurredAt,
-          context.userId,
-          input.note ?? null,
-        ],
-      );
+      const eventId = await appendStopEvent(client, {
+        organizationId: context.organizationId,
+        stopId,
+        type: input.type,
+        source: "dispatcher",
+        occurredAt: input.occurredAt,
+        latitude: null,
+        longitude: null,
+        accuracyM: null,
+        driverLinkId: null,
+        recordedByUserId: context.userId,
+        note: input.note ?? null,
+        now,
+      });
       await this.audit(client, context, "stop_event.recorded", "stop", stopId, {
-        eventId: inserted.rows[0]?.id,
+        eventId,
         type: input.type,
         source: "dispatcher",
       });
@@ -746,6 +763,8 @@ export class DetentionService {
         billingEmail: item.billingEmail,
         events: item.events,
         usedEvents: effectiveEvents(item.events),
+        evidence: gradeEvents(item.events, item.facility, await loadTrail(client, item)),
+        chain: await verifyChain(client, stopId),
         result,
         positions: await this.positionsNear(client, item, result),
         documents: await this.documentsOf(client, item.transport.id),
@@ -965,6 +984,10 @@ export interface ClaimSnapshot {
   billingEmail: string | null;
   events: StoredStopEvent[];
   usedEvents: { type: StopEventType; occurredAt: string }[];
+  /** Evidence grade of every event when the claim was made (ADR 0028). Absent on older claims. */
+  evidence?: EventEvidence[];
+  /** The seal chain of the stop when the claim was made. Absent on older claims. */
+  chain?: ChainReport;
   result: DetentionResult;
   positions: {
     latitude: number;

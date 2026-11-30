@@ -124,6 +124,22 @@ export const stopDetailSchema = boardItemSchema
     rules: rulesSchema,
     billingEmail: z.string().nullable(),
     events: z.array(eventSchema),
+    /** One entry per event, in the same order. */
+    evidence: z.array(
+      z.object({
+        level: z.enum(["strong", "supported", "weak", "manual"]),
+        label: z.string(),
+        reportDelaySeconds: z.number(),
+        reasons: z.array(z.string()),
+      }),
+    ),
+    chain: z.object({
+      status: z.enum(["none", "intact", "broken"]),
+      sealed: z.number(),
+      unsealed: z.number(),
+      head: z.string().nullable(),
+      problem: z.string().nullable(),
+    }),
     claim: z.object({ id: z.string(), status: z.string(), amountCents: z.number() }).nullable(),
   });
 export type StopDetail = z.infer<typeof stopDetailSchema>;

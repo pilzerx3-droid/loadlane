@@ -1,5 +1,7 @@
 import { withTenant } from "@loadlane/db";
+import type { StopEventType } from "@loadlane/shared";
 import type pg from "pg";
+import { appendStopEvent } from "../modules/detention/evidence-chain.ts";
 import { DetentionService } from "../modules/detention/detention-service.ts";
 import { TransportService } from "../modules/transport-orders/transport-service.ts";
 import { DirectoryRepository } from "../platform/directory-repository.ts";
@@ -369,11 +371,19 @@ export async function seedDetentionDemo(
     await withTenant(pool, context, async ({ client }) => {
       for (const [type, hours] of events) {
         if (hours === undefined) continue;
-        await client.query(
-          `INSERT INTO stop_event (organization_id, stop_id, type, source, occurred_at, recorded_by_user_id, note)
-           VALUES ($1, $2, $3, 'dispatcher', $4, $5, 'Demo data')`,
-          [context.organizationId, pickup.id, type, ago(hours), context.userId],
-        );
+        await appendStopEvent(client, {
+          organizationId: context.organizationId,
+          stopId: pickup.id,
+          type: type as StopEventType,
+          source: "dispatcher",
+          occurredAt: ago(hours),
+          latitude: null,
+          longitude: null,
+          accuracyM: null,
+          driverLinkId: null,
+          recordedByUserId: context.userId,
+          note: "Demo data",
+        });
       }
     });
     if (scenario.claim && scenario.departed !== undefined) {

@@ -14,6 +14,7 @@ import {
   loadStopContexts,
   type StopContext,
 } from "./detention-core.ts";
+import { appendStopEvent } from "./evidence-chain.ts";
 
 /** What a Driver Link resolves to. Passed in by the driver-link module; this module never imports it. */
 export interface DetentionGrant {
@@ -263,21 +264,21 @@ export class DetentionDriverService {
         accuracyM = input.accuracyM ?? null;
       }
 
-      await client.query(
-        `INSERT INTO stop_event (organization_id, stop_id, type, source, occurred_at, latitude, longitude, accuracy_m, driver_link_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-        [
-          grant.organizationId,
-          input.stopId,
-          input.type,
-          input.source,
-          input.occurredAt,
-          latitude,
-          longitude,
-          accuracyM,
-          grant.linkId,
-        ],
-      );
+      // The server's own clock stamps the report (recorded_at); the device's time stays as occurred_at.
+      await appendStopEvent(client, {
+        organizationId: grant.organizationId,
+        stopId: input.stopId,
+        type: input.type,
+        source: input.source,
+        occurredAt: input.occurredAt,
+        latitude,
+        longitude,
+        accuracyM,
+        driverLinkId: grant.linkId,
+        recordedByUserId: null,
+        note: null,
+        now,
+      });
       await client.query(
         `INSERT INTO audit_log (organization_id, actor_type, action, entity_type, entity_id, changes)
          VALUES ($1, 'system', 'stop_event.recorded', 'stop', $2, $3)`,

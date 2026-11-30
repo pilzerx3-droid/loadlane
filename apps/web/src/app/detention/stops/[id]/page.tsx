@@ -20,6 +20,7 @@ import {
   ANCHOR_LABELS,
   LATE_RULE_LABELS,
   ROUNDING_LABELS,
+  EVIDENCE_BADGES,
   RULE_SOURCE_LABELS,
   SOURCE_LABELS,
   eventLabel,
@@ -157,10 +158,33 @@ export default async function StopPage({
                         : " · no position"}
                       {event.note ? ` · ${event.note}` : ""}
                     </span>
+                    {stop.evidence[index] ? (
+                      <details className="mt-1 text-xs">
+                        <summary className="cursor-pointer">
+                          <Badge variant={EVIDENCE_BADGES[stop.evidence[index].level]}>
+                            Evidence: {stop.evidence[index].label}
+                          </Badge>
+                        </summary>
+                        <ul className="mt-1 list-disc space-y-0.5 pl-5 text-muted-foreground">
+                          {stop.evidence[index].reasons.map((reason) => (
+                            <li key={reason}>{reason}</li>
+                          ))}
+                        </ul>
+                      </details>
+                    ) : null}
                   </li>
                 ))}
               </ol>
             )}
+            <p
+              className={`mt-3 text-xs ${stop.chain.status === "broken" ? "font-semibold text-danger" : "text-muted-foreground"}`}
+            >
+              {stop.chain.status === "intact"
+                ? `Record seal intact: ${stop.chain.sealed} event(s), none changed after storing.`
+                : stop.chain.status === "broken"
+                  ? `Record seal BROKEN: ${stop.chain.problem ?? "stored events no longer match their seals"}. Do not rely on these times.`
+                  : "These events are not sealed (stored before sealing existed)."}
+            </p>
             <p className="mt-3 text-xs text-muted-foreground">
               The first arrival and departure count, unless a dispatcher entered a correction: the
               newest correction counts.

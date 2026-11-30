@@ -232,6 +232,13 @@
       "when": 1796041228464,
       "tag": "0032_automation_setting",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1796044763769,
+      "tag": "0033_stop_event_hash_chain",
+      "breakpoints": true
     }
   ]
 }

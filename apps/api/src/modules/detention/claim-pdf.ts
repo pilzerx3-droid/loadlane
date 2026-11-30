@@ -309,6 +309,43 @@ export async function renderClaimPdf(data: ClaimPdfData): Promise<Uint8Array> {
     if (event.note) writer.row([{ text: `Note: ${event.note}`, x: 12 }], 8.5);
   }
 
+  if (snapshot.evidence && snapshot.evidence.length > 0) {
+    writer.heading("How well each time is backed up");
+    for (const item of snapshot.evidence) {
+      writer.row(
+        [
+          { text: `${STOP_EVENT_LABELS[item.type]}: ${item.label}`, x: 0, bold: true },
+          { text: formatInZone(item.occurredAt, zone), x: 160 },
+        ],
+        9,
+      );
+      for (const reason of item.reasons) writer.row([{ text: `- ${reason}`, x: 12 }], 8.5);
+    }
+    const chain = snapshot.chain;
+    if (chain) {
+      writer.y -= 2;
+      writer.row(
+        [
+          {
+            text:
+              chain.status === "intact"
+                ? `Record seal: intact. ${chain.sealed} event(s) are chained; none was changed after it was stored.`
+                : chain.status === "broken"
+                  ? `Record seal: BROKEN when this claim was made (${chain.problem ?? "unknown"}). Treat the times with care.`
+                  : "Record seal: these events were stored before sealing existed and cannot be verified.",
+            x: 0,
+            bold: chain.status === "broken",
+          },
+        ],
+        8.5,
+      );
+      if (chain.head) {
+        writer.row([{ text: `Seal fingerprint: ${chain.head.slice(0, 32)}`, x: 0 }], 8);
+        writer.row([{ text: `                  ${chain.head.slice(32)}`, x: 0 }], 8);
+      }
+    }
+  }
+
   writer.heading("How the time was counted");
   const rules = snapshot.rules;
   const calc: [string, string][] = [
@@ -376,7 +413,7 @@ export async function renderClaimPdf(data: ClaimPdfData): Promise<Uint8Array> {
 
   writer.y -= 6;
   writer.text(
-    "This claim states recorded times and the terms used. Positions and times come from the driver's phone or from the dispatcher, as marked in the timeline.",
+    "This claim states recorded times and the terms used. Positions and times come from the driver's phone or from the dispatcher, as marked in the timeline. The evidence grades say how well the server could back each time up; a phone's position and clock cannot be proven correct. The seal shows that stored events were not changed afterwards.",
     { size: 8, color: GREY },
   );
   return pdf.save();

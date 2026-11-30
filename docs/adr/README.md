@@ -28,4 +28,5 @@
 | [0024](0024-sap-connection-path.md)          | SAP connection path                              | Accepted |
 | [0026](0026-loadlane-detention.md)           | Loadlane Detention                               | Accepted |
 | [0027](0027-automation-and-ai.md)            | Automation and AI                                | Accepted |
+| [0028](0028-evidence-and-tamper-evidence.md) | Evidence grades and tamper evidence              | Accepted |
 | [0025](0025-equipment-mode-freight-codes.md) | Equipment, mode and freight codes                | Accepted |

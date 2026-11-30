@@ -110,6 +110,13 @@ export const stopEvent = pgTable(
     driverLinkId: uuid("driver_link_id"),
     recordedByUserId: uuid("recorded_by_user_id").references(() => appUser.id),
     note: text("note"),
+    /**
+     * Tamper evidence (ADR 0028): SHA-256 over this event's content and the previous event's hash of the
+     * same stop. Changing or removing any stored event breaks every hash after it. Null on events made
+     * before the chain existed.
+     */
+    eventHash: text("event_hash"),
+    previousHash: text("previous_hash"),
   },
   (t) => [
     foreignKey({
@@ -139,6 +146,11 @@ export const stopEvent = pgTable(
         AND (${t.accuracyM} IS NULL OR ${t.accuracyM} >= 0)`,
     ),
     check("stop_event_note", sql`${t.note} IS NULL OR char_length(${t.note}) <= 500`),
+    check(
+      "stop_event_hash_format",
+      sql`(${t.eventHash} IS NULL OR ${t.eventHash} ~ '^[0-9a-f]{64}$')
+        AND (${t.previousHash} IS NULL OR ${t.previousHash} ~ '^[0-9a-f]{64}$')`,
+    ),
     index("stop_event_stop_idx").on(t.organizationId, t.stopId, t.occurredAt),
   ],
 );

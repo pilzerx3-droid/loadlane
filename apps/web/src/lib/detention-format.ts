@@ -9,6 +9,16 @@ export function formatMinutes(minutes: number): string {
   return minutes < 0 ? `-${text}` : text;
 }
 
+export const EVIDENCE_BADGES: Record<
+  "strong" | "supported" | "weak" | "manual",
+  "neutral" | "warning" | "positive" | "danger"
+> = {
+  strong: "positive",
+  supported: "positive",
+  weak: "warning",
+  manual: "neutral",
+};
+
 /** Days after which an unpaid claim is flagged for a follow-up (a working default, not a legal term). */
 export const CLAIM_FOLLOW_UP_DAYS = 30;
 
