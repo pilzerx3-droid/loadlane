@@ -37,7 +37,11 @@ import {
 } from "./spot.schemas.ts";
 import type { SpotCarrierService } from "./spot-carrier-service.ts";
 import type { SpotService } from "./spot-service.ts";
-import { SPOT_CARRIER_SERVICE, SPOT_SERVICE } from "./tokens.ts";
+import { replyRequestSchema, type SpotReplyReader } from "./spot-reply-reader.ts";
+import { SPOT_CARRIER_SERVICE, SPOT_REPLY_READER, SPOT_SERVICE } from "./tokens.ts";
+import { z as zod } from "zod";
+
+const replyDraftResponse = zod.looseObject({});
 import {
   MAIL_SERVICE,
   spotInvitationMail,
@@ -59,6 +63,7 @@ export class SpotController {
   constructor(
     @Inject(SPOT_SERVICE) private readonly service: SpotService,
     @Inject(MAIL_SERVICE) private readonly mail: MailService,
+    @Inject(SPOT_REPLY_READER) private readonly reader: SpotReplyReader,
   ) {}
 
   /** E-mails each carrier its link. A carrier without a contact address is skipped, never guessed. */
@@ -197,6 +202,23 @@ export class SpotController {
       body.priceCents,
       body.note,
     );
+  }
+
+  @Post(":id/read-reply")
+  @HttpCode(200)
+  @RequirePermissions("spot:manage")
+  @ApiRoute({
+    summary:
+      "Read a carrier's e-mail reply with AI into a bid draft: which invited carrier, a total price in US dollars, a note. Saves nothing; enter the bid with POST :id/bids. Answers 503 ai_not_configured without an AI key.",
+    body: replyRequestSchema,
+    response: replyDraftResponse,
+  })
+  readReply(
+    @Req() request: TenantRequest,
+    @Param("id", new ZodPipe(idParamSchema)) id: string,
+    @Body(new ZodPipe(replyRequestSchema)) body: z.output<typeof replyRequestSchema>,
+  ) {
+    return this.reader.read(contextOf(request), id, body.text);
   }
 
   @Post(":id/award")

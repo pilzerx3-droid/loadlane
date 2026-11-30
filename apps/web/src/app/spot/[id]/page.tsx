@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { PageHeader } from "@loadlane/ui";
 import { AppShell } from "../../../components/app-shell";
 import { ForbiddenNotice, Notice } from "../../../components/notices";
+import { SpotReplyReader } from "../../../components/spot-reply-reader";
 import { SPOT_PROBLEMS, TenderDetailView } from "../../../components/spot-views";
 import { apiRequest, organizationDetailSchema } from "../../../lib/api-client";
 import { getAuthDeps } from "../../../lib/deps";
@@ -51,6 +52,15 @@ export default async function SpotOfferPage({
             canManage={canManage}
             timeZone={organization.ok ? organization.data.timezone : "UTC"}
           />
+          {canManage && tender.data.status === "open" ? (
+            <SpotReplyReader
+              tenderId={tender.data.id}
+              carriers={tender.data.invitations.map((item) => ({
+                id: item.carrier.id,
+                name: item.carrier.name,
+              }))}
+            />
+          ) : null}
         </div>
       );
     } else {

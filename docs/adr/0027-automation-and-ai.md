@@ -35,6 +35,13 @@ Loadlane automates in two layers with different rules.
   a minute-by-minute run makes one draft claim for each stop the truck left with billable time. It never
   sends the claim and never touches a stop that already has one.
 
+- **Read a carrier's reply** (`POST /v1/spot-tenders/:id/read-reply`, card on the offer page, needs
+  `spot:manage`): the model extracts carrier, a price and its basis, and whether the carrier declined.
+  Code matches the carrier only among those invited to this offer and accepts only a clear total in US
+  dollars; rates per mile or hour, other currencies and unclear prices become warnings, never a bid. The
+  page pre-fills the existing "Enter a bid" form, so a person checks and confirms the price. Awarding is
+  untouched.
+
 ## Not verified
 
 The Anthropic adapter was tested against a local stub of the documented Messages API only; it has not
@@ -44,7 +51,6 @@ run needs a key and a handful of real (anonymized) order texts, then the system 
 ## Candidates for the next steps (not built)
 
 - Read order PDFs and attachments (needs file handling and a decision on what may leave the company).
-- Read carrier replies to spot offers into bids (a person still awards).
 - Suggest a freight code, a carrier or a price from history (suggestion only).
 - Auto-assign the driver link and tracking link when a transport is assigned.
 - Remind about claims waiting more than 30 days; mail them only after the owner's explicit rule.

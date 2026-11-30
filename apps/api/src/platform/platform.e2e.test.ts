@@ -418,6 +418,7 @@ describe("OpenAPI document", () => {
       "SpotController.get",
       "SpotController.invite",
       "SpotController.list",
+      "SpotController.readReply",
       "TariffController.addVersion",
       "TariffController.apply",
       "TariffController.archive",
