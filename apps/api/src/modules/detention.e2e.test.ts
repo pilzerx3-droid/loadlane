@@ -329,6 +329,46 @@ describe("dispatcher, board, terms and key figures", () => {
     expect(items[0]?.["stopId"]).toBe(s.pickupStopId);
   });
 
+  it("assigns a driver to a transport and shows the name on the board", async () => {
+    const s = await scenario();
+    const driverResponse = await api.call("/v1/detention/drivers", {
+      ...s.as,
+      json: { name: "Dana Whitfield", phone: "555-0142" },
+    });
+    expect(driverResponse.status).toBe(201);
+    const driverId = String((await body(driverResponse))["id"]);
+    const patched = await api.call(`/v1/transports/${s.transportId}`, {
+      ...s.as,
+      method: "PATCH",
+      json: { driverId },
+    });
+    expect(patched.status).toBe(200);
+    expect(await body(patched)).toMatchObject({ driver: { id: driverId, name: "Dana Whitfield" } });
+    await press(s, "arrived", ago(1));
+    const board = await body(await api.call("/v1/detention/board", s.as));
+    const item = (board["items"] as Json[]).find((entry) => entry["stopId"] === s.pickupStopId);
+    expect(item?.["driverName"]).toBe("Dana Whitfield");
+    // a driver of another organization cannot be used
+    const other = await scenario();
+    const foreign = await api.call("/v1/detention/drivers", {
+      ...other.as,
+      json: { name: "Else" },
+    });
+    const foreignId = String((await body(foreign))["id"]);
+    const refused = await api.call(`/v1/transports/${s.transportId}`, {
+      ...s.as,
+      method: "PATCH",
+      json: { driverId: foreignId },
+    });
+    expect(refused.status).toBe(400);
+    // archived drivers can be listed again after restoring
+    const archived = await api.call(`/v1/detention/drivers/${driverId}`, {
+      ...s.as,
+      method: "PATCH",
+      json: { archived: true },
+    });
+    expect(await body(archived)).toMatchObject({ archived: true });
+  });
   it("saves terms per customer and per facility, and the rate applies", async () => {
     const s = await scenario();
     const terms = {

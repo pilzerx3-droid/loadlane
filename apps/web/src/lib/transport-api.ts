@@ -44,6 +44,7 @@ export const transportDetailSchema = z.object({
   editable: z.boolean(),
   customer: z.object({ id: z.string(), name: z.string() }),
   carrier: z.object({ id: z.string(), name: z.string() }).nullable(),
+  driver: z.object({ id: z.string(), name: z.string() }).nullable().default(null),
   customerReference: z.string().nullable(),
   purchaseOrder: z.string().nullable(),
   weightLb: z.number().nullable(),

@@ -72,6 +72,7 @@ export function TransportForm({
   carriers,
   locations,
   carrierSuggestions = {},
+  drivers = [],
 }: {
   /** Empty for a new transport. */
   id: string;
@@ -81,6 +82,8 @@ export function TransportForm({
   locations: Option[];
   /** The carrier used last for each customer id, offered when a customer is chosen. */
   carrierSuggestions?: Record<string, string>;
+  /** Drivers to choose from (Loadlane Detention); the field is hidden when there are none. */
+  drivers?: Option[];
 }) {
   const initial: TransportFormState = { values, errors: {} };
   const [state, action, pending] = useActionState(saveTransportAction.bind(null, id), initial);
@@ -216,6 +219,18 @@ export function TransportForm({
             ))}
           </NativeSelect>
         </Field>
+        {drivers.length > 0 ? (
+          <Field id="driverId" label="Driver" optional error={errors["driverId"]}>
+            <NativeSelect id="driverId" name="driverId" defaultValue={v.driverId}>
+              <option value="">Not set</option>
+              {drivers.map((option) => (
+                <option key={option.id} value={option.id}>
+                  {option.label}
+                </option>
+              ))}
+            </NativeSelect>
+          </Field>
+        ) : null}
         <Field
           id="customerReference"
           label="Customer reference"

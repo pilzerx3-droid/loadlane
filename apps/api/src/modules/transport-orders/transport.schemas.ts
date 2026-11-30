@@ -51,6 +51,7 @@ const positiveNumber = (max: number) => z.number().positive().max(max).multipleO
 const transportFields = {
   customerId: z.uuid(),
   carrierId: z.uuid().nullable().optional().describe("Leave empty until a carrier is assigned"),
+  driverId: z.uuid().nullable().optional().describe("The driver, when known (Loadlane Detention)"),
   customerReference: optionalText(80),
   purchaseOrder: optionalText(80),
   weightLb: positiveNumber(1_000_000).nullable().optional().describe("Total weight in pounds"),
@@ -161,6 +162,7 @@ export const transportDetailSchema = z.object({
   editable: z.boolean().describe("Whether fields and stops can still be changed"),
   customer: z.object({ id: z.uuid(), name: z.string() }),
   carrier: z.object({ id: z.uuid(), name: z.string() }).nullable(),
+  driver: z.object({ id: z.uuid(), name: z.string() }).nullable(),
   customerReference: z.string().nullable(),
   purchaseOrder: z.string().nullable(),
   weightLb: z.number().nullable(),

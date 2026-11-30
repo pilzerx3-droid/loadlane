@@ -25,6 +25,15 @@ export const PHASE_LABELS = {
   departed: "Left",
 } as const;
 
+export const CLAIM_BADGES: Record<string, "neutral" | "warning" | "positive" | "danger"> = {
+  draft: "neutral",
+  sent: "warning",
+  approved: "positive",
+  disputed: "danger",
+  paid: "positive",
+  written_off: "neutral",
+};
+
 export const ROUNDING_LABELS: Record<string, string> = {
   up: "Round up",
   down: "Round down",

@@ -283,7 +283,13 @@ export class TransportService {
     input: CreateTransportInput,
   ): Promise<TransportDetail> {
     {
-      await this.checkReferences(client, input.customerId, input.carrierId, input.stops);
+      await this.checkReferences(
+        client,
+        input.customerId,
+        input.carrierId,
+        input.stops,
+        input.driverId,
+      );
       const freight = this.freightOf(input);
 
       // Take the next number. The row lock makes parallel creations wait, so numbers are gapless per organization.
@@ -296,8 +302,8 @@ export class TransportService {
       const number = counter.rows[0]?.last_number ?? 1;
 
       const created = await client.query<{ id: string }>(
-        `INSERT INTO transport (organization_id, number, customer_id, carrier_id, customer_reference, purchase_order, weight_lb, pieces, notes, equipment, transport_mode, freight_code, created_by_user_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING id`,
+        `INSERT INTO transport (organization_id, number, customer_id, carrier_id, customer_reference, purchase_order, weight_lb, pieces, notes, equipment, transport_mode, freight_code, driver_id, created_by_user_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING id`,
         [
           context.organizationId,
           number,
@@ -311,6 +317,7 @@ export class TransportService {
           freight.equipment,
           freight.transportMode,
           freight.freightCode,
+          input.driverId ?? null,
           context.userId,
         ],
       );
@@ -404,11 +411,13 @@ export class TransportService {
         patch.customerId,
         patch.carrierId ?? undefined,
         patch.stops,
+        patch.driverId ?? undefined,
       );
 
       const columns: [string, unknown][] = [];
       if (patch.customerId !== undefined) columns.push(["customer_id", patch.customerId]);
       if (patch.carrierId !== undefined) columns.push(["carrier_id", patch.carrierId]);
+      if (patch.driverId !== undefined) columns.push(["driver_id", patch.driverId]);
       if (patch.customerReference !== undefined)
         columns.push(["customer_reference", patch.customerReference]);
       if (patch.purchaseOrder !== undefined) columns.push(["purchase_order", patch.purchaseOrder]);
@@ -537,6 +546,7 @@ export class TransportService {
     customerId: string | undefined,
     carrierId: string | null | undefined,
     stops: readonly { locationId: string }[] | undefined,
+    driverId?: string | null,
   ): Promise<void> {
     const errors: FieldError[] = [];
     const missing = (path: string): void => {
@@ -551,6 +561,7 @@ export class TransportService {
     };
     if (customerId && !(await exists("customer", customerId))) missing("customerId");
     if (carrierId && !(await exists("carrier", carrierId))) missing("carrierId");
+    if (driverId && !(await exists("driver", driverId))) missing("driverId");
     for (const [index, stop] of (stops ?? []).entries()) {
       if (!(await exists("location", stop.locationId))) missing(`stops.${index}.locationId`);
     }
@@ -584,10 +595,11 @@ export class TransportService {
 
   private async load(client: pg.PoolClient, id: string): Promise<TransportDetail | undefined> {
     const transport = await client.query<Row>(
-      `SELECT t.*, c.name AS customer_name, ca.name AS carrier_name
+      `SELECT t.*, c.name AS customer_name, ca.name AS carrier_name, dr.name AS driver_name
        FROM transport t
        JOIN customer c ON c.id = t.customer_id
        LEFT JOIN carrier ca ON ca.id = t.carrier_id
+       LEFT JOIN driver dr ON dr.id = t.driver_id
        WHERE t.id = $1`,
       [id],
     );
@@ -625,6 +637,10 @@ export class TransportService {
         row["carrier_id"] === null
           ? null
           : { id: row["carrier_id"] as string, name: row["carrier_name"] as string },
+      driver:
+        row["driver_id"] === null
+          ? null
+          : { id: row["driver_id"] as string, name: row["driver_name"] as string },
       customerReference: row["customer_reference"] as string | null,
       purchaseOrder: row["purchase_order"] as string | null,
       weightLb: row["weight_lb"] === null ? null : Number(row["weight_lb"]),

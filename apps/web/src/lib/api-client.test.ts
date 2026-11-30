@@ -7,6 +7,7 @@ const org = {
   name: "Acme",
   slug: "acme",
   region: "us",
+  modules: [],
   roles: ["admin"],
   permissions: ["member:read"],
 };

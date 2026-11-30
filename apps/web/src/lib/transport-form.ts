@@ -12,6 +12,8 @@ export interface StopValues {
 export interface TransportFormValues {
   customerId: string;
   carrierId: string;
+  /** The driver, when known; empty otherwise. */
+  driverId: string;
   customerReference: string;
   purchaseOrder: string;
   weightLb: string;
@@ -82,6 +84,7 @@ export function emptyTransportForm(now: Date = new Date()): TransportFormValues 
   return {
     customerId: "",
     carrierId: "",
+    driverId: "",
     customerReference: "",
     purchaseOrder: "",
     weightLb: "",
@@ -119,6 +122,7 @@ export function parseTransportForm(formData: FormData): TransportFormValues {
   return {
     customerId: text(formData, "customerId"),
     carrierId: text(formData, "carrierId"),
+    driverId: text(formData, "driverId"),
     customerReference: text(formData, "customerReference"),
     purchaseOrder: text(formData, "purchaseOrder"),
     weightLb: text(formData, "weightLb"),
@@ -185,6 +189,7 @@ export function buildTransportInput(
     input: {
       customerId: values.customerId,
       carrierId: values.carrierId === "" ? null : values.carrierId,
+      driverId: values.driverId === "" ? null : values.driverId,
       customerReference: values.customerReference,
       purchaseOrder: values.purchaseOrder,
       weightLb,

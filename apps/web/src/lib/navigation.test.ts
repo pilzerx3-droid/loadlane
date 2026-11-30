@@ -59,6 +59,7 @@ describe("navigationFor", () => {
       "/tariffs",
       "/quotes",
       "/spot",
+      "/detention/board",
       "/reports",
       "/customers",
       "/carriers",
@@ -68,6 +69,16 @@ describe("navigationFor", () => {
       "/activity",
       "/settings",
     ]);
+  });
+});
+
+describe("navigationFor and optional modules", () => {
+  it("shows Detention only with the permission and the module switched on", () => {
+    const hrefs = (permissions: string[], modules: string[]) =>
+      navigationFor(permissions, modules).map((item) => item.href);
+    expect(hrefs(["detention:read"], [])).not.toContain("/detention/board");
+    expect(hrefs([], ["detention"])).not.toContain("/detention/board");
+    expect(hrefs(["detention:read"], ["detention"])).toContain("/detention/board");
   });
 });
 

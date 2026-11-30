@@ -22,6 +22,7 @@ import {
   type TransportFormValues,
 } from "../lib/transport-form";
 import { requireOrganizationPage, type ActiveViewer } from "../lib/viewer";
+import { detentionEnabled, driverListSchema } from "../lib/detention-api";
 import { AppShell } from "./app-shell";
 import { DocumentsCard } from "./documents-card";
 import { DriverLinksCard } from "./driver-links-card";
@@ -149,6 +150,7 @@ function valuesOf(transport: TransportDetail): TransportFormValues {
   return {
     customerId: transport.customer.id,
     carrierId: transport.carrier?.id ?? "",
+    driverId: transport.driver?.id ?? "",
     quoteId: "",
     customerReference: transport.customerReference ?? "",
     purchaseOrder: transport.purchaseOrder ?? "",
@@ -246,6 +248,16 @@ export async function TransportFormPage({ id, quoteId }: { id?: string; quoteId?
           ? await call(viewer, "/v1/transports?limit=100", transportListSchema)
           : undefined;
       const carrierSuggestions = recent?.ok ? carrierByCustomer(recent.data.items) : {};
+      // Drivers are part of Loadlane Detention: the field appears only when that module is on.
+      const driverList =
+        detentionEnabled(viewer) && viewer.active.permissions.includes("detention:read")
+          ? await call(viewer, "/v1/detention/drivers", driverListSchema)
+          : undefined;
+      const drivers: Option[] = driverList?.ok
+        ? driverList.data.items
+            .filter((driver) => !driver.archived || driver.id === initial.driverId)
+            .map((driver) => ({ id: driver.id, label: driver.name }))
+        : [];
       content = (
         <TransportForm
           id={id ?? ""}
@@ -258,6 +270,7 @@ export async function TransportFormPage({ id, quoteId }: { id?: string; quoteId?
             state: item.state,
           }))}
           carrierSuggestions={carrierSuggestions}
+          drivers={drivers}
         />
       );
     }

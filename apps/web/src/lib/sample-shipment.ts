@@ -93,6 +93,7 @@ export async function createSampleShipment(
     {
       customerId,
       carrierId,
+      driverId: "",
       customerReference: "SAMPLE-001",
       purchaseOrder: "",
       weightLb: "24000",
