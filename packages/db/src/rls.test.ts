@@ -54,6 +54,7 @@ const TENANT_TABLES = [
   "stop_event",
   "detention_claim",
   "detention_claim_event",
+  "detention_notice_sent",
 ] as const;
 
 /** Tables in schema public that deliberately have no row-level security. */
@@ -157,6 +158,10 @@ async function seedOrganization(
     const claimRow = await c.query<{ id: string }>(
       "INSERT INTO detention_claim (organization_id, stop_id, customer_id, engine_version, billable_minutes, hourly_rate_cents, amount_cents, snapshot, created_by_user_id) VALUES ($1, $2, $3, 1, 60, 7500, 7500, '{}', $4) RETURNING id",
       [organizationId, stopRow.rows[0]?.id, customerRow.rows[0]?.id, adminUserId],
+    );
+    await c.query(
+      "INSERT INTO detention_notice_sent (organization_id, stop_id, kind) VALUES ($1, $2, 'approaching')",
+      [organizationId, stopRow.rows[0]?.id],
     );
     await c.query(
       "INSERT INTO detention_claim_event (organization_id, claim_id, kind, to_status, actor_user_id) VALUES ($1, $2, 'created', 'draft', $3)",
@@ -470,6 +475,11 @@ describe("tenant isolation", () => {
       [
         "detention_claim_event",
         "INSERT INTO detention_claim_event (organization_id, claim_id, kind) VALUES ($1, gen_random_uuid(), 'created')",
+        [orgB],
+      ],
+      [
+        "detention_notice_sent",
+        "INSERT INTO detention_notice_sent (organization_id, stop_id, kind) VALUES ($1, gen_random_uuid(), 'started')",
         [orgB],
       ],
       ["transport_counter", "INSERT INTO transport_counter (organization_id) VALUES ($1)", [orgB]],
@@ -1021,6 +1031,18 @@ describe("tenant isolation", () => {
       ),
       "23514",
     );
+    await expectPgError(
+      run({ organizationId: orgA }, (c) => c.query("DELETE FROM detention_notice_sent")),
+      "42501",
+    );
+    await expectPgError(
+      run({ organizationId: orgA }, (c) =>
+        c.query(
+          "INSERT INTO detention_notice_sent (organization_id, stop_id, kind) SELECT organization_id, stop_id, 'approaching' FROM detention_notice_sent",
+        ),
+      ),
+      "23505",
+    );
     // terms: one default per customer, and values stay in range
     await expectPgError(
       run({ organizationId: orgA, userId: userA }, (c) =>
@@ -1118,6 +1140,7 @@ describe("tenant isolation", () => {
       "stop_event",
       "detention_claim",
       "detention_claim_event",
+      "detention_notice_sent",
     ]) {
       expect(await count({}, `FROM ${table}`), table).toBe(0);
     }

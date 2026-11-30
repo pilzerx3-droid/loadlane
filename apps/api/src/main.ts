@@ -3,6 +3,10 @@ import { createAppPool } from "@loadlane/db";
 import { Redis } from "ioredis";
 import { createApp } from "./create-app.ts";
 import { ALERT_MAIL_SERVICE, type AlertMailService } from "./modules/notifications/index.ts";
+import {
+  DETENTION_NOTICE_SERVICE,
+  type DetentionNoticeService,
+} from "./modules/detention/index.ts";
 import { RedisThrottlerStorage } from "./platform/redis-throttler-storage.ts";
 import { OrsGeocodingProvider, OrsRoutingProvider } from "./platform/geo-providers.ts";
 import { SmtpMailProvider } from "./platform/mail.ts";
@@ -80,5 +84,28 @@ if (config.mail && config.alertMailIntervalMs > 0) {
         running = false;
       });
   }, config.alertMailIntervalMs);
+  timer.unref();
+}
+
+// Detention warnings (ADR 0026): 30 minutes before the free time ends, when detention starts and after
+// departure. Only when mail can be sent; checked every minute.
+if (config.mail) {
+  const notices = app.get<DetentionNoticeService>(DETENTION_NOTICE_SERVICE, { strict: false });
+  let running = false;
+  const timer = setInterval(() => {
+    if (running) return;
+    running = true;
+    notices
+      .runOnce()
+      .catch((error: unknown) => {
+        console.error(
+          "Detention notice run failed:",
+          error instanceof Error ? error.message : String(error),
+        );
+      })
+      .finally(() => {
+        running = false;
+      });
+  }, 60_000);
   timer.unref();
 }

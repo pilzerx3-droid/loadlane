@@ -1,16 +1,25 @@
 import { Module } from "@nestjs/common";
 import type pg from "pg";
-import { APP_POOL } from "../../platform/tokens.ts";
+import type { ObjectStorage } from "../../platform/object-storage.ts";
+import { APP_POOL, OBJECT_STORAGE } from "../../platform/tokens.ts";
 import { DriverLinkModule } from "../driver-link/index.ts";
+import { MAIL_SERVICE, NotificationsModule, type MailService } from "../notifications/index.ts";
+import { DetentionClaimService } from "./detention-claim-service.ts";
+import { DetentionNoticeService } from "./detention-notice-service.ts";
 import { DetentionController } from "./detention.controller.ts";
 import { DetentionDriverController } from "./detention-driver.controller.ts";
 import { DetentionDriverService } from "./detention-driver-service.ts";
 import { DetentionService } from "./detention-service.ts";
-import { DETENTION_DRIVER_SERVICE, DETENTION_SERVICE } from "./tokens.ts";
+import {
+  DETENTION_CLAIM_SERVICE,
+  DETENTION_DRIVER_SERVICE,
+  DETENTION_NOTICE_SERVICE,
+  DETENTION_SERVICE,
+} from "./tokens.ts";
 
 /** Loadlane Detention (ADR 0026): waiting time at stops, warnings and claims. */
 @Module({
-  imports: [DriverLinkModule],
+  imports: [DriverLinkModule, NotificationsModule],
   controllers: [DetentionController, DetentionDriverController],
   providers: [
     {
@@ -19,11 +28,22 @@ import { DETENTION_DRIVER_SERVICE, DETENTION_SERVICE } from "./tokens.ts";
       useFactory: (pool: pg.Pool) => new DetentionService(pool),
     },
     {
+      provide: DETENTION_CLAIM_SERVICE,
+      inject: [DETENTION_SERVICE, MAIL_SERVICE, { token: OBJECT_STORAGE, optional: true }],
+      useFactory: (detention: DetentionService, mail: MailService, storage?: ObjectStorage) =>
+        new DetentionClaimService(detention, mail, storage),
+    },
+    {
+      provide: DETENTION_NOTICE_SERVICE,
+      inject: [APP_POOL, MAIL_SERVICE],
+      useFactory: (pool: pg.Pool, mail: MailService) => new DetentionNoticeService(pool, mail),
+    },
+    {
       provide: DETENTION_DRIVER_SERVICE,
       inject: [APP_POOL],
       useFactory: (pool: pg.Pool) => new DetentionDriverService(pool),
     },
   ],
-  exports: [DETENTION_SERVICE],
+  exports: [DETENTION_SERVICE, DETENTION_NOTICE_SERVICE],
 })
 export class DetentionModule {}

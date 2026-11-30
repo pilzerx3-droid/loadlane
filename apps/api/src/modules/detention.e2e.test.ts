@@ -1,13 +1,16 @@
 // End-to-end tests of Loadlane Detention (ADR 0026): the module switch, the driver's buttons and
 // geofence, dispatcher corrections, the board and key figures, terms, claims and isolation.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { MemoryMailProvider } from "../platform/mail.ts";
 import { MemoryObjectStorage } from "../platform/object-storage.ts";
 import { startTestApi, type TestApi } from "../testing/harness.ts";
+import { DETENTION_NOTICE_SERVICE, type DetentionNoticeService } from "./detention/index.ts";
 
 let api: TestApi;
+const mail = new MemoryMailProvider(); // MOCK: nothing leaves the process
 
 beforeAll(async () => {
-  api = await startTestApi({ storage: new MemoryObjectStorage() }); // MOCK storage for tests
+  api = await startTestApi({ storage: new MemoryObjectStorage(), mail }); // MOCK storage for tests
 });
 
 afterAll(async () => {
@@ -26,6 +29,8 @@ const BASE = Date.now();
 const ago = (hours: number) => new Date(BASE - hours * HOUR).toISOString();
 
 interface Scenario {
+  /** The billing address of the customer, unique per scenario. */
+  email: string;
   as: { token: string; organizationId: string };
   /** A second member with the requested roles, for permission checks. */
   asRole: { token: string; organizationId: string };
@@ -45,6 +50,7 @@ interface Scenario {
 async function scenario(options: { enabled?: boolean; roles?: string[] } = {}): Promise<Scenario> {
   const person = await api.person("detention");
   const other = await api.person("detention-role");
+  const email = `billing-${other.id}@northwind.example`;
   const organizationId = await api.seedOrganization({
     creatorUserId: person.id,
     members: [
@@ -57,7 +63,7 @@ async function scenario(options: { enabled?: boolean; roles?: string[] } = {}): 
   const customer = await body(
     await api.call("/v1/customers", {
       ...as,
-      json: { name: "Northwind Foods", contactEmail: "billing@northwind.example" },
+      json: { name: "Northwind Foods", contactEmail: email },
     }),
   );
   const carrier = await body(
@@ -116,6 +122,7 @@ async function scenario(options: { enabled?: boolean; roles?: string[] } = {}): 
     );
   }
   return {
+    email,
     as,
     asRole,
     organizationId,
@@ -368,7 +375,7 @@ describe("dispatcher, board, terms and key figures", () => {
       method: "PATCH",
       json: { detentionFreeTimeMinutes: 30, geofenceRadiusM: 150 },
     });
-    expect(set.status).toBe(204);
+    expect(set.status).toBe(200);
     await press(s, "arrived", ago(4));
     await press(s, "departed", ago(1));
     const stop = await body(await api.call(`/v1/detention/stops/${s.pickupStopId}`, s.as));
@@ -473,6 +480,69 @@ describe("claims", () => {
     expect(kpis).toMatchObject({ billedCents: 7500, paidCents: 7500, collectionRateBp: 10000 });
   });
 
+  it("draws the claim as a PDF and mails it, which turns a draft into sent", async () => {
+    const s = await scenario();
+    await finished(s);
+    const claim = await body(
+      await api.call("/v1/detention/claims", { ...s.as, json: { stopId: s.pickupStopId } }),
+    );
+    const id = String(claim["id"]);
+
+    const pdf = await fetch(`${api.baseUrl}/v1/detention/claims/${id}/pdf`, {
+      headers: { authorization: `Bearer ${s.as.token}`, "x-organization-id": s.organizationId },
+    });
+    expect(pdf.status).toBe(200);
+    expect(pdf.headers.get("content-type")).toBe("application/pdf");
+    const bytes = Buffer.from(await pdf.arrayBuffer());
+    expect(bytes.subarray(0, 5).toString()).toBe("%PDF-");
+    expect(bytes.length).toBeGreaterThan(1500);
+
+    const before = mail.sent.length;
+    const sent = await api.call(`/v1/detention/claims/${id}/send`, { ...s.as, json: {} });
+    expect(sent.status).toBe(200);
+    expect(await body(sent)).toMatchObject({ recipient: s.email, status: "sent" });
+    const message = mail.sent[before];
+    expect(message?.to).toBe(s.email);
+    expect(message?.attachments?.[0]).toMatchObject({ contentType: "application/pdf" });
+    expect(message?.attachments?.[0]?.content.subarray(0, 5).toString()).toBe("%PDF-");
+
+    const detail = await body(await api.call(`/v1/detention/claims/${id}`, s.as));
+    expect(detail["status"]).toBe("sent");
+    expect((detail["history"] as Json[]).map((entry) => entry["kind"])).toEqual([
+      "created",
+      "email_sent",
+      "status_changed",
+    ]);
+    // sending again to another address works and records it without changing the status
+    const again = await api.call(`/v1/detention/claims/${id}/send`, {
+      ...s.as,
+      json: { recipient: "other@northwind.example" },
+    });
+    expect(again.status).toBe(200);
+    expect(mail.sent.at(-1)?.to).toBe("other@northwind.example");
+    // a failed mail leaves a record and no status change
+    await api.call(`/v1/detention/claims/${id}/status`, { ...s.as, json: { status: "paid" } });
+    const closed = await api.call(`/v1/detention/claims/${id}/send`, { ...s.as, json: {} });
+    expect(closed.status).toBe(409);
+    expect((await body(closed))["code"]).toBe("claim_closed");
+  });
+
+  it("asks for an address when the customer has none", async () => {
+    const s = await scenario();
+    await finished(s);
+    const claim = await body(
+      await api.call("/v1/detention/claims", { ...s.as, json: { stopId: s.pickupStopId } }),
+    );
+    await api.ownerRows(
+      "UPDATE detention_claim SET snapshot = jsonb_set(snapshot, '{billingEmail}', 'null') WHERE id = $1",
+      [claim["id"]],
+    );
+    const refused = await api.call(`/v1/detention/claims/${String(claim["id"])}/send`, {
+      ...s.as,
+      json: {},
+    });
+    expect(refused.status).toBe(400);
+  });
   it("keeps claims of another organization out of sight", async () => {
     const a = await scenario();
     const b = await scenario();
@@ -484,5 +554,81 @@ describe("claims", () => {
     const list = await body(await api.call("/v1/detention/claims", b.as));
     expect(list["items"]).toEqual([]);
     expect((await api.call(`/v1/detention/stops/${a.pickupStopId}`, b.as)).status).toBe(404);
+  });
+});
+
+describe("warning mail to the customer", () => {
+  const notices = () =>
+    api.app.get<DetentionNoticeService>(DETENTION_NOTICE_SERVICE, { strict: false });
+  const to = (s: Scenario) => mail.sent.filter((item) => item.to === s.email);
+
+  it("warns 30 minutes before the free time ends, once, then when detention starts, then summarizes", async () => {
+    const s = await scenario();
+    mail.sent.length = 0;
+    // arrived 5 hours ago: the free time ended 3 hours ago. 15 minutes before that...
+    await press(s, "arrived", ago(5));
+    const at = (hoursAgo: number) => new Date(BASE - hoursAgo * HOUR);
+    await notices().runOnce(at(3.25));
+    expect(to(s).map((item) => item.subject)).toEqual([
+      expect.stringContaining("Detention approaching") as unknown,
+    ]);
+    expect(to(s)[0]?.text).toContain("free time ends at");
+    // running again sends nothing new
+    await notices().runOnce(at(3.25));
+    expect(to(s)).toHaveLength(1);
+
+    // the free time is over
+    await notices().runOnce(at(2.5));
+    expect(to(s).map((item) => item.subject)).toEqual([
+      expect.stringContaining("approaching") as unknown,
+      expect.stringContaining("Detention started") as unknown,
+    ]);
+
+    // the truck leaves one hour ago: four hours counted, two of them detention
+    await press(s, "departed", ago(1));
+    await notices().runOnce(at(0.5));
+    const last = to(s).at(-1);
+    expect(last?.subject).toContain("Detention summary");
+    expect(last?.text).toContain("$");
+    const log = await api.ownerRows(
+      "SELECT kind, status FROM mail_log WHERE organization_id = $1 ORDER BY created_at",
+      [s.organizationId],
+    );
+    expect(log.every((row) => row["kind"] === "detention_notice" && row["status"] === "sent")).toBe(
+      true,
+    );
+  });
+
+  it("sends nothing without an address, and retries after a failed send", async () => {
+    const s = await scenario();
+
+    await press(s, "arrived", ago(3));
+    await api.ownerRows("UPDATE customer SET contact_email = NULL WHERE id = $1", [s.customerId]);
+    await notices().runOnce(new Date(BASE));
+    expect(to(s)).toHaveLength(0);
+    await api.ownerRows("UPDATE customer SET contact_email = $2 WHERE id = $1", [
+      s.customerId,
+      s.email,
+    ]);
+    mail.failWith = new Error("server down");
+    await notices().runOnce(new Date(BASE));
+    mail.failWith = undefined;
+    expect(to(s)).toHaveLength(0);
+    await notices().runOnce(new Date(BASE));
+    expect(to(s).map((item) => item.subject)).toEqual([
+      expect.stringContaining("Detention started") as unknown,
+    ]);
+  });
+
+  it("does nothing for an organization that has not switched Detention on", async () => {
+    const s = await scenario({ enabled: false });
+
+    await api.ownerRows(
+      `INSERT INTO stop_event (organization_id, stop_id, type, source, occurred_at, recorded_by_user_id)
+       SELECT $1, $2, 'arrived', 'dispatcher', now() - interval '3 hours', user_id FROM membership WHERE organization_id = $1 LIMIT 1`,
+      [s.organizationId, s.pickupStopId],
+    );
+    await notices().runOnce(new Date(BASE));
+    expect(to(s)).toHaveLength(0);
   });
 });

@@ -14,7 +14,8 @@ export type NavIcon =
   | "carriers"
   | "locations"
   | "members"
-  | "settings";
+  | "settings"
+  | "detention";
 
 export interface NavItem {
   href: string;
@@ -22,6 +23,8 @@ export interface NavItem {
   icon: NavIcon;
   /** The permission needed to see the entry. Without one, every member sees it. */
   requires?: string;
+  /** An optional module the organization must have switched on (for example "detention"). */
+  module?: string;
 }
 
 /**
@@ -43,6 +46,13 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { href: "/tariffs", label: "Price lists", icon: "tariffs", requires: "tariff:read" },
   { href: "/quotes", label: "Quotes", icon: "quotes", requires: "quote:read" },
   { href: "/spot", label: "Spot freight", icon: "spot", requires: "spot:read" },
+  {
+    href: "/detention/board",
+    label: "Detention",
+    icon: "detention",
+    requires: "detention:read",
+    module: "detention",
+  },
   { href: "/reports", label: "Reports", icon: "reports", requires: "report:read" },
   { href: "/customers", label: "Customers", icon: "customers", requires: "customer:read" },
   { href: "/carriers", label: "Carriers", icon: "carriers", requires: "carrier:read" },
@@ -58,9 +68,17 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { href: "/settings", label: "Settings", icon: "settings", requires: "organization:read" },
 ];
 
-export function navigationFor(permissions: readonly string[]): NavItem[] {
+export function navigationFor(
+  permissions: readonly string[],
+  modules: readonly string[] = [],
+): NavItem[] {
   const granted = new Set(permissions);
-  return NAV_ITEMS.filter((item) => item.requires === undefined || granted.has(item.requires));
+  const enabled = new Set(modules);
+  return NAV_ITEMS.filter(
+    (item) =>
+      (item.requires === undefined || granted.has(item.requires)) &&
+      (item.module === undefined || enabled.has(item.module)),
+  );
 }
 
 /** Whether a link is the page the person is on. The overview matches only the exact root. */

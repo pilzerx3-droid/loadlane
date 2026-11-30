@@ -720,6 +720,8 @@ export class DetentionService {
         events: item.events,
         usedEvents: effectiveEvents(item.events),
         result,
+        positions: await this.positionsNear(client, item, result),
+        documents: await this.documentsOf(client, item.transport.id),
       };
       const inserted = await client
         .query<{ id: string }>(
@@ -756,6 +758,47 @@ export class DetentionService {
       return claimId;
     });
     return this.claim(context, id);
+  }
+
+  /** GPS points of the truck during the stop (half an hour before arrival to half an hour after departure), at most 300. */
+  private async positionsNear(
+    client: pg.PoolClient,
+    item: StopContext,
+    result: DetentionResult,
+  ): Promise<ClaimSnapshot["positions"]> {
+    if (!result.arrivedAt || !result.departedAt) return [];
+    const from = new Date(new Date(result.arrivedAt).getTime() - 30 * 60_000);
+    const to = new Date(new Date(result.departedAt).getTime() + 30 * 60_000);
+    const rows = await client.query<Row>(
+      `SELECT latitude, longitude, accuracy_m, recorded_at FROM position_event
+       WHERE transport_id = $1 AND recorded_at BETWEEN $2 AND $3 AND low_quality = false
+       ORDER BY recorded_at LIMIT 300`,
+      [item.transport.id, from, to],
+    );
+    return rows.rows.map((row) => ({
+      latitude: row["latitude"] as number,
+      longitude: row["longitude"] as number,
+      accuracyM: (row["accuracy_m"] as number | null) ?? null,
+      recordedAt: iso(row["recorded_at"]),
+    }));
+  }
+
+  private async documentsOf(
+    client: pg.PoolClient,
+    transportId: string,
+  ): Promise<ClaimSnapshot["documents"]> {
+    const rows = await client.query<Row>(
+      `SELECT type, filename, content_type, storage_key, created_at FROM document
+       WHERE transport_id = $1 AND deleted_at IS NULL ORDER BY created_at LIMIT 20`,
+      [transportId],
+    );
+    return rows.rows.map((row) => ({
+      type: row["type"] as string,
+      filename: row["filename"] as string,
+      contentType: row["content_type"] as string,
+      storageKey: row["storage_key"] as string,
+      createdAt: iso(row["created_at"]),
+    }));
   }
 
   async listClaims(
@@ -800,7 +843,7 @@ export class DetentionService {
       stopId: row["stop_id"] as string,
       hourlyRateCents: row["hourly_rate_cents"] as number,
       snapshot: row["snapshot"] as ClaimSnapshot,
-      hasPdf: row["pdf_storage_key"] !== null,
+      hasPdf: true,
       allowedStatuses: [...CLAIM_TRANSITIONS[status]].filter((next) => next !== "sent"),
       history: history.rows.map((entry) => ({
         kind: entry["kind"] as string,
@@ -890,6 +933,19 @@ export interface ClaimSnapshot {
   events: StoredStopEvent[];
   usedEvents: { type: StopEventType; occurredAt: string }[];
   result: DetentionResult;
+  positions: {
+    latitude: number;
+    longitude: number;
+    accuracyM: number | null;
+    recordedAt: string;
+  }[];
+  documents: {
+    type: string;
+    filename: string;
+    contentType: string;
+    storageKey: string;
+    createdAt: string;
+  }[];
 }
 
 export interface ClaimSummary {

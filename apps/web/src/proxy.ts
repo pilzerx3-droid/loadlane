@@ -9,9 +9,11 @@ import { mapConfig } from "./lib/map-config";
 export function proxy(request: NextRequest): NextResponse {
   const nonce = newNonce();
   // Only the map page may contact a tile server.
-  const mapOrigins = request.nextUrl.pathname.startsWith("/map")
-    ? mapConfig(process.env).origins
-    : [];
+  const mapOrigins =
+    request.nextUrl.pathname.startsWith("/map") ||
+    request.nextUrl.pathname.startsWith("/detention/board")
+      ? mapConfig(process.env).origins
+      : [];
   const csp = buildCsp(nonce, process.env.NODE_ENV !== "production", mapOrigins);
   const headers = new Headers(request.headers);
   headers.set("x-nonce", nonce);

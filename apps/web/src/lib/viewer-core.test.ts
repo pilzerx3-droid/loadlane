@@ -10,6 +10,7 @@ const organization = (id: string, name: string, roles: string[] = ["admin"]) => 
   name,
   slug: name.toLowerCase(),
   region: "us" as const,
+  modules: [] as string[],
   roles,
   permissions: roles.includes("admin") ? ["member:read"] : [],
 });

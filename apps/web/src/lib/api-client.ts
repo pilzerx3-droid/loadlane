@@ -12,6 +12,8 @@ export const organizationSummarySchema = z.object({
   name: z.string(),
   slug: z.string(),
   region: z.enum(["us", "eu"]),
+  /** Optional modules switched on for the organization, for example "detention". */
+  modules: z.array(z.string()).default([]),
   roles: z.array(z.string()),
   /** What the roles allow, for building navigation. The API checks every request again. */
   permissions: z.array(z.string()),

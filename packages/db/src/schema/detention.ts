@@ -228,3 +228,27 @@ export const detentionClaimEvent = pgTable(
     index("detention_claim_event_claim_idx").on(t.organizationId, t.claimId, t.createdAt),
   ],
 );
+
+/**
+ * Which warning mail was already sent for which stop, so each one goes out once (approaching, started,
+ * summary). Append only.
+ */
+export const detentionNoticeSent = pgTable(
+  "detention_notice_sent",
+  {
+    id: idColumn(),
+    organizationId: uuid("organization_id").notNull(),
+    stopId: uuid("stop_id").notNull(),
+    kind: text("kind").notNull(),
+    createdAt: createdAtColumn(),
+  },
+  (t) => [
+    unique("detention_notice_sent_stop_kind_key").on(t.stopId, t.kind),
+    foreignKey({
+      name: "detention_notice_sent_stop_org_fk",
+      columns: [t.stopId, t.organizationId],
+      foreignColumns: [stop.id, stop.organizationId],
+    }),
+    check("detention_notice_sent_kind", sql`${t.kind} IN ('approaching', 'started', 'summary')`),
+  ],
+);

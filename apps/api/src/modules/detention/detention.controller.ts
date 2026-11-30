@@ -11,7 +11,10 @@ import {
   Put,
   Query,
   Req,
+  Res,
+  StreamableFile,
 } from "@nestjs/common";
+import type { Response } from "express";
 import type { z } from "zod";
 import { RequirePermissions } from "../../platform/access.ts";
 import { idParamSchema } from "../../platform/directory-http.ts";
@@ -20,6 +23,7 @@ import { requireTenant, type TenantRequest } from "../../platform/request-contex
 import { ZodPipe } from "../../platform/validation.ts";
 import {
   claimCreateSchema,
+  claimSendSchema,
   claimListQuerySchema,
   claimStatusSchema,
   driverBodySchema,
@@ -30,8 +34,9 @@ import {
   looseResponse,
   termsBodySchema,
 } from "./detention.schemas.ts";
+import type { DetentionClaimService } from "./detention-claim-service.ts";
 import type { DetentionContext, DetentionService } from "./detention-service.ts";
-import { DETENTION_SERVICE } from "./tokens.ts";
+import { DETENTION_CLAIM_SERVICE, DETENTION_SERVICE } from "./tokens.ts";
 
 function contextOf(request: TenantRequest & { id?: unknown }): DetentionContext {
   const { auth, tenant } = requireTenant(request);
@@ -47,7 +52,10 @@ const idParam = () => new ZodPipe(idParamSchema);
 /** Loadlane Detention for dispatchers and owners (ADR 0026). Every route needs the module to be on. */
 @Controller("v1/detention")
 export class DetentionController {
-  constructor(@Inject(DETENTION_SERVICE) private readonly service: DetentionService) {}
+  constructor(
+    @Inject(DETENTION_SERVICE) private readonly service: DetentionService,
+    @Inject(DETENTION_CLAIM_SERVICE) private readonly claimDocuments: DetentionClaimService,
+  ) {}
 
   @Get("board")
   @RequirePermissions("detention:read")
@@ -174,14 +182,15 @@ export class DetentionController {
   }
 
   @Delete("terms/:id")
-  @HttpCode(204)
+  @HttpCode(200)
   @RequirePermissions("detention:manage")
   @ApiRoute({ summary: "Remove a set of terms: the defaults apply again", response: looseResponse })
   async deleteTerms(
     @Req() request: TenantRequest,
     @Param("id", idParam()) id: string,
-  ): Promise<void> {
+  ): Promise<{ deleted: true }> {
     await this.service.deleteTerms(contextOf(request), id);
+    return { deleted: true };
   }
 
   @Get("facilities")
@@ -195,7 +204,7 @@ export class DetentionController {
   }
 
   @Patch("facilities/:id")
-  @HttpCode(204)
+  @HttpCode(200)
   @RequirePermissions("detention:manage")
   @ApiRoute({
     summary: "Set the geofence radius and the free time of a facility",
@@ -206,8 +215,9 @@ export class DetentionController {
     @Req() request: TenantRequest,
     @Param("id", idParam()) id: string,
     @Body(new ZodPipe(facilityPatchSchema)) body: z.output<typeof facilityPatchSchema>,
-  ): Promise<void> {
+  ): Promise<{ saved: true }> {
     await this.service.updateFacility(contextOf(request), id, body);
+    return { saved: true };
   }
 
   // ---- claims ----------------------------------------------------------------------------------
@@ -267,5 +277,40 @@ export class DetentionController {
     @Body(new ZodPipe(claimStatusSchema)) body: z.output<typeof claimStatusSchema>,
   ) {
     return this.service.setClaimStatus(contextOf(request), id, body.status, body.note);
+  }
+
+  @Get("claims/:id/pdf")
+  @RequirePermissions("detention:read")
+  @ApiRoute({
+    summary:
+      "The claim as a PDF: timeline, how the time was counted, the amount, a map of geofence and GPS points, photos.",
+    response: looseResponse,
+  })
+  async pdf(
+    @Req() request: TenantRequest,
+    @Param("id", idParam()) id: string,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<StreamableFile> {
+    const { filename, bytes } = await this.claimDocuments.pdf(contextOf(request), id);
+    response.setHeader("Content-Type", "application/pdf");
+    response.setHeader("Content-Disposition", `inline; filename="${filename}"`);
+    return new StreamableFile(bytes);
+  }
+
+  @Post("claims/:id/send")
+  @HttpCode(200)
+  @RequirePermissions("detention:manage")
+  @ApiRoute({
+    summary:
+      "E-mail the claim with its PDF to the customer's billing address, or to `recipient`. A draft becomes sent.",
+    body: claimSendSchema,
+    response: looseResponse,
+  })
+  send(
+    @Req() request: TenantRequest,
+    @Param("id", idParam()) id: string,
+    @Body(new ZodPipe(claimSendSchema)) body: z.output<typeof claimSendSchema>,
+  ) {
+    return this.claimDocuments.send(contextOf(request), id, body.recipient);
   }
 }

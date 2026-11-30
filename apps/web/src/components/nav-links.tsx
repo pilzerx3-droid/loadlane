@@ -14,6 +14,7 @@ import {
   Package,
   Plug,
   Settings,
+  Timer,
   Tags,
   Truck,
   Users,
@@ -40,6 +41,7 @@ const ICONS: Record<NavIcon, LucideIcon> = {
   locations: MapPin,
   members: Users,
   settings: Settings,
+  detention: Timer,
 };
 
 /** The sidebar navigation. The link of the current page is marked with aria-current. */

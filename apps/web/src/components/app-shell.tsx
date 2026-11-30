@@ -14,7 +14,7 @@ import { UserMenu } from "./user-menu";
  * becomes a bar at the top.
  */
 export function AppShell({ viewer, children }: { viewer: ActiveViewer; children: ReactNode }) {
-  const items = navigationFor(viewer.active.permissions);
+  const items = navigationFor(viewer.active.permissions, viewer.active.modules);
   return (
     <div className="min-h-screen lg:grid lg:grid-cols-[14.5rem_minmax(0,1fr)]">
       <a

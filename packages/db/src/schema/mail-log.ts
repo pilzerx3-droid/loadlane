@@ -38,7 +38,7 @@ export const mailLog = pgTable(
     }),
     check(
       "mail_log_kind",
-      sql`${t.kind} IN ('tracking_link', 'spot_invitation', 'quote', 'alert')`,
+      sql`${t.kind} IN ('tracking_link', 'spot_invitation', 'quote', 'alert', 'detention_notice', 'detention_claim')`,
     ),
     check("mail_log_status", sql`${t.status} IN ('sent', 'failed')`),
     check("mail_log_recipient_length", sql`char_length(${t.recipient}) BETWEEN 3 AND 254`),
