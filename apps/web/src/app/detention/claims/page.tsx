@@ -17,7 +17,12 @@ import { CLAIM_STATUSES, CLAIM_STATUS_LABELS } from "@loadlane/shared";
 import { AppShell } from "../../../components/app-shell";
 import { ForbiddenNotice, Notice } from "../../../components/notices";
 import { callDetention, claimListSchema, detentionEnabled } from "../../../lib/detention-api";
-import { CLAIM_BADGES, formatMinutes, formatUsd } from "../../../lib/detention-format";
+import {
+  CLAIM_BADGES,
+  claimWaiting,
+  formatMinutes,
+  formatUsd,
+} from "../../../lib/detention-format";
 import { requireOrganizationPage } from "../../../lib/viewer";
 
 export const metadata: Metadata = { title: "Detention claims" };
@@ -31,6 +36,7 @@ export default async function ClaimsPage({
   const { status } = await searchParams;
   const { viewer, allowed } = await requireOrganizationPage("detention:read");
   const filter = CLAIM_STATUSES.find((value) => value === status);
+  const now = new Date();
   let content;
   if (!allowed) content = <ForbiddenNotice />;
   else if (!detentionEnabled(viewer))
@@ -64,6 +70,7 @@ export default async function ClaimsPage({
                 <TableHead>Facility</TableHead>
                 <TableHead>Detention</TableHead>
                 <TableHead>Status</TableHead>
+                <TableHead>Waiting</TableHead>
                 <TableHead className="text-right">Amount</TableHead>
               </TableRow>
             </TableHeader>
@@ -88,6 +95,17 @@ export default async function ClaimsPage({
                       {CLAIM_STATUS_LABELS[claim.status as keyof typeof CLAIM_STATUS_LABELS] ??
                         claim.status}
                     </Badge>
+                  </TableCell>
+                  <TableCell className="text-sm tabular-nums">
+                    {(() => {
+                      const waiting = claimWaiting(claim, now);
+                      if (!waiting) return <span className="text-muted-foreground">—</span>;
+                      return waiting.followUp ? (
+                        <Badge variant="warning">{waiting.days} days, follow up</Badge>
+                      ) : (
+                        <span className="text-muted-foreground">{waiting.days} days</span>
+                      );
+                    })()}
                   </TableCell>
                   <TableCell className="text-right font-mono tabular-nums">
                     {formatUsd(claim.amountCents)}

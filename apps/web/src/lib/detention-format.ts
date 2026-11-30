@@ -9,6 +9,26 @@ export function formatMinutes(minutes: number): string {
   return minutes < 0 ? `-${text}` : text;
 }
 
+/** Days after which an unpaid claim is flagged for a follow-up (a working default, not a legal term). */
+export const CLAIM_FOLLOW_UP_DAYS = 30;
+
+/**
+ * How long money has been waiting on a claim: whole days since the claim was last moved, for claims that
+ * are out with the customer (sent, approved, disputed). Draft, paid and written-off claims wait on nobody.
+ */
+export function claimWaiting(
+  claim: { status: string; statusChangedAt: string },
+  now: Date,
+): { days: number; followUp: boolean } | null {
+  if (claim.status !== "sent" && claim.status !== "approved" && claim.status !== "disputed") {
+    return null;
+  }
+  const since = Date.parse(claim.statusChangedAt);
+  if (Number.isNaN(since)) return null;
+  const days = Math.max(0, Math.floor((now.getTime() - since) / 86_400_000));
+  return { days, followUp: days >= CLAIM_FOLLOW_UP_DAYS };
+}
+
 export function eventLabel(type: string): string {
   return STOP_EVENT_LABELS[type as StopEventType] ?? type;
 }
