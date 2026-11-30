@@ -50,6 +50,9 @@ const TENANT_TABLES = [
   "alert_mail_setting",
   "alert_mail_sent",
   "automation_setting",
+  "telematics_vehicle",
+  "transport_vehicle",
+  "telematics_position",
   "driver",
   "detention_terms",
   "stop_event",
@@ -219,6 +222,18 @@ async function seedOrganization(
     await c.query(
       "INSERT INTO automation_setting (organization_id, auto_detention_claims, updated_by_user_id) VALUES ($1, true, $2)",
       [organizationId, adminUserId],
+    );
+    const vehicleRow = await c.query<{ id: string }>(
+      "INSERT INTO telematics_vehicle (organization_id, name, provider, external_id, created_by_user_id) VALUES ($1, 'Truck 1', 'samsara', 'v-1', $2) RETURNING id",
+      [organizationId, adminUserId],
+    );
+    await c.query(
+      "INSERT INTO transport_vehicle (transport_id, organization_id, vehicle_id, assigned_by_user_id) VALUES ($1, $2, $3, $4)",
+      [transportRow.rows[0]?.id, organizationId, vehicleRow.rows[0]?.id, adminUserId],
+    );
+    await c.query(
+      "INSERT INTO telematics_position (organization_id, vehicle_id, recorded_at, latitude, longitude, api_key_id) VALUES ($1, $2, now(), 32.7, -96.8, $3)",
+      [organizationId, vehicleRow.rows[0]?.id, keyRow.rows[0]?.id],
     );
     const tariffRow = await c.query<{ id: string }>(
       "INSERT INTO tariff (organization_id, name, kind, customer_id, created_by_user_id) VALUES ($1, 'Acme sell', 'sell', $2, $3) RETURNING id",
@@ -420,6 +435,16 @@ describe("tenant isolation", () => {
         "automation_setting",
         "INSERT INTO automation_setting (organization_id, auto_detention_claims, updated_by_user_id) VALUES ($1, true, $2)",
         [orgB, userA],
+      ],
+      [
+        "telematics_vehicle",
+        "INSERT INTO telematics_vehicle (organization_id, name, provider, external_id, created_by_user_id) VALUES ($1, 'Forged', 'samsara', 'x', $2)",
+        [orgB, userA],
+      ],
+      [
+        "telematics_position",
+        "INSERT INTO telematics_position (organization_id, vehicle_id, recorded_at, latitude, longitude, api_key_id) VALUES ($1, gen_random_uuid(), now(), 1, 1, gen_random_uuid())",
+        [orgB],
       ],
       [
         "tariff",
@@ -912,6 +937,35 @@ describe("tenant isolation", () => {
     );
   });
 
+  it("telematics tables: vehicles are never deleted, positions only by their own organization, and nothing crosses organizations", async () => {
+    await expectPgError(
+      run({ organizationId: orgA }, (c) => c.query("DELETE FROM telematics_vehicle")),
+      "42501",
+    );
+    await expectPgError(
+      run({ organizationId: orgA }, (c) => c.query("UPDATE telematics_position SET latitude = 1")),
+      "42501",
+    );
+    const foreign = await run({ organizationId: orgA }, (c) =>
+      c.query("DELETE FROM telematics_position WHERE organization_id = $1", [orgB]),
+    );
+    expect(foreign.rowCount).toBe(0);
+    const seen = await run({ organizationId: orgB }, async (c) => {
+      const rows = await Promise.all(
+        ["telematics_vehicle", "transport_vehicle", "telematics_position"].map((table) =>
+          c.query<{ organization_id: string }>(`SELECT organization_id FROM ${table}`),
+        ),
+      );
+      return rows.flatMap((result) => result.rows);
+    });
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.every((row) => row.organization_id === orgB)).toBe(true);
+    const own = await run({ organizationId: orgA }, (c) =>
+      c.query("DELETE FROM telematics_position"),
+    );
+    expect(own.rowCount).toBe(1);
+  });
+
   it("automation_setting: can be changed, never deleted, and another organization cannot touch it", async () => {
     await expectPgError(
       run({ organizationId: orgA }, (c) => c.query("DELETE FROM automation_setting")),
@@ -1168,6 +1222,9 @@ describe("tenant isolation", () => {
       "alert_mail_setting",
       "alert_mail_sent",
       "automation_setting",
+      "telematics_vehicle",
+      "transport_vehicle",
+      "telematics_position",
       "driver",
       "detention_terms",
       "stop_event",

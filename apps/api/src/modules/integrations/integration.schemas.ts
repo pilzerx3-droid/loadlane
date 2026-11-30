@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { createTransportSchema, transportDetailSchema } from "../transport-orders/index.ts";
 
-export const API_KEY_SCOPES = ["lookup:read", "transport:write"] as const;
+export const API_KEY_SCOPES = ["lookup:read", "transport:write", "telemetry:write"] as const;
 
 export const createKeySchema = z.strictObject({
   name: z
@@ -14,7 +14,9 @@ export const createKeySchema = z.strictObject({
     .array(z.enum(API_KEY_SCOPES))
     .min(1)
     .max(API_KEY_SCOPES.length)
-    .describe("lookup:read lists master data ids; transport:write creates transports"),
+    .describe(
+      "lookup:read lists master data ids; transport:write creates transports; telemetry:write sends truck positions",
+    ),
   expiresInDays: z
     .number()
     .int()
@@ -93,3 +95,39 @@ export type InboundTransportInput = z.output<typeof inboundTransportSchema>;
 export type InboundResult = z.infer<typeof inboundResultSchema>;
 export type LookupQuery = z.output<typeof lookupQuerySchema>;
 export type LookupResult = z.infer<typeof lookupResultSchema>;
+
+/** Truck positions pushed by the carrier's own system (ADR 0029). Never created by Loadlane itself. */
+export const telemetryBatchSchema = z.strictObject({
+  positions: z
+    .array(
+      z.strictObject({
+        provider: z
+          .string()
+          .regex(/^[a-z0-9][a-z0-9_-]{0,39}$/)
+          .describe("The source system as registered with the vehicle, for example samsara"),
+        vehicleId: z.string().trim().min(1).max(120).describe("The vehicle id in that system"),
+        recordedAt: z.iso
+          .datetime({ offset: true })
+          .describe("When the unit recorded the position, as the source states it"),
+        latitude: z.number().min(-90).max(90),
+        longitude: z.number().min(-180).max(180),
+        accuracyM: z.number().min(0).max(100_000).nullish(),
+      }),
+    )
+    .min(1)
+    .max(500),
+});
+
+export const telemetryResultSchema = z.object({
+  accepted: z.number().int(),
+  duplicates: z.number().int(),
+  rejected: z.array(
+    z.object({
+      index: z.number().int(),
+      code: z.enum(["unknown_vehicle", "in_future", "too_old"]),
+    }),
+  ),
+});
+
+export type TelemetryBatch = z.output<typeof telemetryBatchSchema>;
+export type TelemetryResult = z.infer<typeof telemetryResultSchema>;

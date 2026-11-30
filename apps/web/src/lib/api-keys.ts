@@ -5,6 +5,7 @@ import { loadSession, type AuthDeps } from "./auth-routes";
 export const SCOPE_LABELS = {
   "lookup:read": "Look up customers, carriers and locations",
   "transport:write": "Create transports",
+  "telemetry:write": "Send truck positions (telematics)",
 } as const;
 
 export type Scope = keyof typeof SCOPE_LABELS;

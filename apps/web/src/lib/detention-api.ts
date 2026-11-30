@@ -140,6 +140,7 @@ export const stopDetailSchema = boardItemSchema
       head: z.string().nullable(),
       problem: z.string().nullable(),
     }),
+    vehicle: z.object({ id: z.string(), name: z.string() }).nullable(),
     claim: z.object({ id: z.string(), status: z.string(), amountCents: z.number() }).nullable(),
   });
 export type StopDetail = z.infer<typeof stopDetailSchema>;
@@ -187,6 +188,20 @@ export const claimDetailSchema = claimSummarySchema.extend({
   ),
 });
 export type ClaimDetail = z.infer<typeof claimDetailSchema>;
+
+export const vehicleListSchema = z.object({
+  items: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      provider: z.string(),
+      externalId: z.string(),
+      archived: z.boolean(),
+      positionCount: z.number(),
+      lastPositionAt: z.string().nullable(),
+    }),
+  ),
+});
 
 export const termsListSchema = z.object({
   items: z.array(

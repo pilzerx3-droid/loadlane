@@ -8,6 +8,8 @@ import { MAIL_SERVICE, NotificationsModule, type MailService } from "../notifica
 import { DetentionAutomationController } from "./detention-automation.controller.ts";
 import { DetentionAutomationService } from "./detention-automation-service.ts";
 import { DetentionClaimService } from "./detention-claim-service.ts";
+import { DetentionVehicleController } from "./detention-vehicle.controller.ts";
+import { DetentionVehicleService } from "./detention-vehicle-service.ts";
 import { DetentionNoticeService } from "./detention-notice-service.ts";
 import { DetentionController } from "./detention.controller.ts";
 import { DetentionDriverController } from "./detention-driver.controller.ts";
@@ -19,13 +21,24 @@ import {
   DETENTION_DRIVER_SERVICE,
   DETENTION_NOTICE_SERVICE,
   DETENTION_SERVICE,
+  DETENTION_VEHICLE_SERVICE,
 } from "./tokens.ts";
 
 /** Loadlane Detention (ADR 0026): waiting time at stops, warnings and claims. */
 @Module({
   imports: [DriverLinkModule, NotificationsModule],
-  controllers: [DetentionController, DetentionDriverController, DetentionAutomationController],
+  controllers: [
+    DetentionController,
+    DetentionDriverController,
+    DetentionAutomationController,
+    DetentionVehicleController,
+  ],
   providers: [
+    {
+      provide: DETENTION_VEHICLE_SERVICE,
+      inject: [APP_POOL],
+      useFactory: (pool: pg.Pool) => new DetentionVehicleService(pool),
+    },
     {
       provide: DETENTION_AUTOMATION_SERVICE,
       inject: [APP_POOL, DETENTION_SERVICE],

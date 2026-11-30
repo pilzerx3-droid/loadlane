@@ -19,5 +19,6 @@ export * from "./eta.ts";
 export * from "./webhook.ts";
 export * from "./alert-mail.ts";
 export * from "./automation.ts";
+export * from "./telematics.ts";
 export * from "./driver.ts";
 export * from "./detention.ts";

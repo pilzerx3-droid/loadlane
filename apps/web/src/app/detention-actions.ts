@@ -130,6 +130,34 @@ export async function saveAutomationAction(formData: FormData): Promise<void> {
   back("/detention/settings", result.ok ? undefined : result.code);
 }
 
+/** Registers a truck so positions from its unit are accepted (ADR 0029). */
+export async function addVehicleAction(formData: FormData): Promise<void> {
+  const result = await call("/v1/detention/vehicles", {
+    name: text(formData, "name"),
+    provider: text(formData, "provider").toLowerCase(),
+    externalId: text(formData, "externalId"),
+  });
+  back("/detention/settings", result.ok ? undefined : result.code);
+}
+
+/** Says which truck carries a transport. */
+export async function assignVehicleAction(
+  transportId: string,
+  stopId: string,
+  formData: FormData,
+): Promise<void> {
+  if (!UUID.test(transportId) || !UUID.test(stopId)) redirect("/detention/board");
+  const vehicleId = text(formData, "vehicleId");
+  const path = `/detention/stops/${stopId}`;
+  if (!UUID.test(vehicleId)) back(path, "invalid");
+  const result = await call(
+    `/v1/detention/transports/${transportId}/vehicle`,
+    { vehicleId },
+    "PUT",
+  );
+  back(path, result.ok ? undefined : result.code);
+}
+
 export async function addDriverAction(formData: FormData): Promise<void> {
   const phone = text(formData, "phone");
   const result = await call("/v1/detention/drivers", {

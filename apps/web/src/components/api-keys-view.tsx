@@ -52,7 +52,12 @@ export function ApiKeysView({ keys, timeZone }: { keys: KeySummary[]; timeZone: 
             <legend className="text-[13px] font-semibold">Permissions</legend>
             {Object.entries(SCOPE_LABELS).map(([scope, label]) => (
               <label key={scope} className="flex items-center gap-2 text-sm">
-                <input type="checkbox" name="scope" value={scope} defaultChecked />
+                <input
+                  type="checkbox"
+                  name="scope"
+                  value={scope}
+                  defaultChecked={scope !== "telemetry:write"}
+                />
                 {label}
               </label>
             ))}

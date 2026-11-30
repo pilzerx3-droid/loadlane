@@ -29,5 +29,5 @@
 | [0026](0026-loadlane-detention.md)           | Loadlane Detention                               | Accepted |
 | [0027](0027-automation-and-ai.md)            | Automation and AI                                | Accepted |
 | [0028](0028-evidence-and-tamper-evidence.md) | Evidence grades and tamper evidence              | Accepted |
-| [0029](0029-telematics-as-evidence.md)       | Telematics as the strong evidence source         | Proposed |
+| [0029](0029-telematics-as-evidence.md)       | Telematics as the strong evidence source         | Accepted |
 | [0025](0025-equipment-mode-freight-codes.md) | Equipment, mode and freight codes                | Accepted |

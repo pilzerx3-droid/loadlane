@@ -806,6 +806,146 @@ describe("evidence and tamper evidence (ADR 0028)", () => {
   });
 });
 
+describe("the truck's own unit as evidence (ADR 0029)", () => {
+  const INSIDE = { latitude: 32.7768, longitude: -96.797 };
+  const FAR = { latitude: 32.9, longitude: -96.797 };
+  const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+
+  async function withKey(s: Scenario, scopes: string[]) {
+    const made = await body(
+      await api.call("/v1/api-keys", { ...s.as, json: { name: "Fleet", scopes } }),
+    );
+    return String(made["key"]);
+  }
+  const push = (key: string, positions: Json[]) =>
+    fetch(`${api.baseUrl}/v1/integration/telemetry/positions`, {
+      method: "POST",
+      headers: { "x-api-key": key, "content-type": "application/json" },
+      body: JSON.stringify({ positions }),
+    });
+  const unit = (externalId: string, minutes: number, where: Json) => ({
+    provider: "samsara",
+    vehicleId: externalId,
+    recordedAt: minutesAgo(minutes),
+    ...where,
+    accuracyM: 8,
+  });
+  async function truck(s: Scenario, externalId: string) {
+    const created = await api.call("/v1/detention/vehicles", {
+      ...s.as,
+      json: { name: "Truck 114", provider: "samsara", externalId },
+    });
+    expect(created.status).toBe(201);
+    return String((await body(created))["id"]);
+  }
+  const arriveAtFacility = async (s: Scenario) => {
+    await driver(s.token, "consent", { textVersion: 2 });
+    const response = await driver(s.token, "detention/events", {
+      stopId: s.pickupStopId,
+      type: "arrived",
+      source: "geofence",
+      occurredAt: new Date().toISOString(),
+      ...INSIDE,
+      accuracyM: 10,
+    });
+    expect(response.status).toBe(200);
+  };
+  const stopOf = async (s: Scenario) =>
+    body(await api.call(`/v1/detention/stops/${s.pickupStopId}`, s.as));
+
+  it("accepts positions only for registered trucks, counts repeats, and refuses odd times", async () => {
+    const s = await scenario();
+    await truck(s, "v-1");
+    const key = await withKey(s, ["telemetry:write"]);
+    const response = await push(key, [
+      unit("v-1", 5, INSIDE),
+      unit("v-1", 5, INSIDE), // the same instant again
+      unit("nope", 5, INSIDE),
+      { ...unit("v-1", -30, INSIDE) }, // 30 minutes in the future
+      unit("v-1", 60 * 24 * 8, INSIDE), // 8 days old
+    ]);
+    expect(response.status).toBe(200);
+    const result = await body(response);
+    expect(result).toMatchObject({ accepted: 1, duplicates: 1 });
+    expect((result["rejected"] as Json[]).map((item) => item["code"]).sort()).toEqual([
+      "in_future",
+      "too_old",
+      "unknown_vehicle",
+    ]);
+    const listed = (await body(await api.call("/v1/detention/vehicles", s.as)))["items"] as Json[];
+    expect(listed[0]).toMatchObject({ name: "Truck 114", positionCount: 1 });
+  });
+
+  it("needs the telemetry:write scope and a valid key, and keeps organizations apart", async () => {
+    const a = await scenario();
+    const b = await scenario();
+    await truck(a, "v-9");
+    const lookupOnly = await withKey(a, ["lookup:read"]);
+    expect((await push(lookupOnly, [unit("v-9", 1, INSIDE)])).status).toBe(403);
+    expect((await push("ll_live_" + "x".repeat(43), [unit("v-9", 1, INSIDE)])).status).toBe(401);
+    // another organization's key cannot reach a vehicle it did not register
+    const keyB = await withKey(b, ["telemetry:write"]);
+    const result = await body(await push(keyB, [unit("v-9", 1, INSIDE)]));
+    expect(result["accepted"]).toBe(0);
+    expect((result["rejected"] as Json[])[0]?.["code"]).toBe("unknown_vehicle");
+    const vehicleA = await truck(a, "v-10");
+    const foreign = await api.call(`/v1/detention/transports/${b.transportId}/vehicle`, {
+      ...b.as,
+      method: "PUT",
+      json: { vehicleId: vehicleA },
+    });
+    expect(foreign.status).toBe(404);
+    // a duplicate registration is refused
+    const again = await api.call("/v1/detention/vehicles", {
+      ...a.as,
+      json: { name: "Dup", provider: "samsara", externalId: "v-10" },
+    });
+    expect(again.status).toBe(409);
+  });
+
+  it("raises a prompt arrival with a fitting position to strong when the truck's unit agrees", async () => {
+    const s = await scenario();
+    const vehicleId = await truck(s, "v-2");
+    const key = await withKey(s, ["telemetry:write"]);
+    await push(key, [unit("v-2", 3, INSIDE), unit("v-2", 1, INSIDE)]);
+    const assigned = await api.call(`/v1/detention/transports/${s.transportId}/vehicle`, {
+      ...s.as,
+      method: "PUT",
+      json: { vehicleId },
+    });
+    expect(assigned.status).toBe(200);
+    await arriveAtFacility(s);
+    const detail = await stopOf(s);
+    expect(detail["vehicle"]).toMatchObject({ name: "Truck 114" });
+    const arrived = (detail["evidence"] as Json[])[0] as Json;
+    expect(arrived["level"]).toBe("strong");
+    expect((arrived["reasons"] as string[]).join(" ")).toContain("the truck's own unit");
+  });
+
+  it("does not let the truck's unit help when it was not named, and flags a unit that disagrees", async () => {
+    const unnamed = await scenario();
+    await truck(unnamed, "v-3");
+    const keyU = await withKey(unnamed, ["telemetry:write"]);
+    await push(keyU, [unit("v-3", 1, INSIDE)]);
+    await arriveAtFacility(unnamed);
+    expect(((await stopOf(unnamed))["evidence"] as Json[])[0]?.["level"]).toBe("supported");
+
+    const s = await scenario();
+    const vehicleId = await truck(s, "v-4");
+    const key = await withKey(s, ["telemetry:write"]);
+    await push(key, [unit("v-4", 1, FAR)]); // the unit says the truck was elsewhere
+    await api.call(`/v1/detention/transports/${s.transportId}/vehicle`, {
+      ...s.as,
+      method: "PUT",
+      json: { vehicleId },
+    });
+    await arriveAtFacility(s);
+    const arrived = ((await stopOf(s))["evidence"] as Json[])[0] as Json;
+    expect(arrived["level"]).toBe("weak");
+    expect((arrived["reasons"] as string[]).join(" ")).toContain("truck's own unit");
+  });
+});
+
 describe("automatic draft claims (ADR 0027)", () => {
   const automation = () =>
     api.app.get<DetentionAutomationService>(DETENTION_AUTOMATION_SERVICE, { strict: false });

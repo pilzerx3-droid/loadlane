@@ -6,6 +6,8 @@ import { hashCapabilityToken } from "../../platform/capability-token.ts";
 import type { TransportService } from "../transport-orders/index.ts";
 import type {
   InboundResult,
+  TelemetryBatch,
+  TelemetryResult,
   InboundTransportInput,
   LookupQuery,
   LookupResult,
@@ -13,7 +15,7 @@ import type {
 
 type Row = Record<string, unknown>;
 
-export type ApiKeyScope = "lookup:read" | "transport:write";
+export type ApiKeyScope = "lookup:read" | "transport:write" | "telemetry:write";
 
 /** What a valid key stands for. The organization comes from the key, never from the request. */
 export interface KeyGrant {
@@ -57,6 +59,60 @@ export class IntegrationService {
     private readonly transports: TransportService,
   ) {}
 
+  /**
+   * Stores truck positions for vehicles the organization registered. Unknown vehicles are rejected, not
+   * created; a position that is already stored counts as a duplicate; nothing is guessed or filled in.
+   * The key that delivered each position is recorded.
+   */
+  async ingestPositions(
+    grant: KeyGrant,
+    batch: TelemetryBatch,
+    now = new Date(),
+  ): Promise<TelemetryResult> {
+    const result: TelemetryResult = { accepted: 0, duplicates: 0, rejected: [] };
+    await withTenant(this.pool, { organizationId: grant.organizationId }, async ({ client }) => {
+      const vehicles = await client.query<{ id: string; provider: string; external_id: string }>(
+        "SELECT id, provider, external_id FROM telematics_vehicle WHERE archived_at IS NULL",
+      );
+      const byKey = new Map(
+        vehicles.rows.map((row) => [`${row.provider}\u0000${row.external_id}`, row.id]),
+      );
+      for (const [index, position] of batch.positions.entries()) {
+        const vehicleId = byKey.get(`${position.provider}\u0000${position.vehicleId}`);
+        if (!vehicleId) {
+          result.rejected.push({ index, code: "unknown_vehicle" });
+          continue;
+        }
+        const recordedAt = new Date(position.recordedAt);
+        if (recordedAt.getTime() > now.getTime() + 5 * 60_000) {
+          result.rejected.push({ index, code: "in_future" });
+          continue;
+        }
+        if (recordedAt.getTime() < now.getTime() - 7 * 86_400_000) {
+          result.rejected.push({ index, code: "too_old" });
+          continue;
+        }
+        const inserted = await client.query(
+          `INSERT INTO telematics_position (organization_id, vehicle_id, recorded_at, received_at, latitude, longitude, accuracy_m, api_key_id)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+           ON CONFLICT (vehicle_id, recorded_at) DO NOTHING`,
+          [
+            grant.organizationId,
+            vehicleId,
+            recordedAt,
+            now,
+            position.latitude,
+            position.longitude,
+            position.accuracyM ?? null,
+            grant.keyId,
+          ],
+        );
+        if ((inserted.rowCount ?? 0) === 1) result.accepted += 1;
+        else result.duplicates += 1;
+      }
+    });
+    return result;
+  }
   /** Resolves the key and checks its scope. Unknown and revoked keys get the same answer. */
   async authenticate(key: unknown, scope: ApiKeyScope): Promise<KeyGrant> {
     if (typeof key !== "string" || key.length < 20 || key.length > 200) throw this.unauthorized();

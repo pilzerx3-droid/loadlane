@@ -12,10 +12,19 @@ import {
   PageHeader,
 } from "@loadlane/ui";
 import { STOP_EVENT_TYPES } from "@loadlane/shared";
-import { createClaimAction, recordEventAction } from "../../../detention-actions";
+import {
+  assignVehicleAction,
+  createClaimAction,
+  recordEventAction,
+} from "../../../detention-actions";
 import { AppShell } from "../../../../components/app-shell";
 import { ForbiddenNotice, Notice } from "../../../../components/notices";
-import { callDetention, detentionEnabled, stopDetailSchema } from "../../../../lib/detention-api";
+import {
+  callDetention,
+  detentionEnabled,
+  stopDetailSchema,
+  vehicleListSchema,
+} from "../../../../lib/detention-api";
 import {
   ANCHOR_LABELS,
   LATE_RULE_LABELS,
@@ -74,6 +83,8 @@ export default async function StopPage({
     );
   }
   const stop = result.data;
+  const vehicleList = await callDetention(viewer, "/v1/detention/vehicles", vehicleListSchema);
+  const vehicles = vehicleList.ok ? vehicleList.data.items.filter((item) => !item.archived) : [];
   const zone = stop.facility.timezone;
   const r = stop.result;
   const canManage = viewer.active.permissions.includes("detention:manage");
@@ -189,6 +200,51 @@ export default async function StopPage({
               The first arrival and departure count, unless a dispatcher entered a correction: the
               newest correction counts.
             </p>
+          </Card>
+
+          <Card className="p-5">
+            <CardHeader>
+              <CardTitle>Truck unit (telematics)</CardTitle>
+            </CardHeader>
+            <p className="text-sm">
+              {stop.vehicle ? (
+                <>
+                  Truck: <span className="font-medium">{stop.vehicle.name}</span>. Positions from
+                  its own unit, sent by your telematics system, back up the times above.
+                </>
+              ) : (
+                "No truck named for this transport. Name one to let its own unit back up the times."
+              )}
+            </p>
+            {canManage && vehicles.length > 0 && !stop.claim ? (
+              <form
+                action={assignVehicleAction.bind(null, stop.transportId, stop.stopId)}
+                className="mt-3 flex flex-wrap items-end gap-3"
+              >
+                <NativeSelect
+                  name="vehicleId"
+                  required
+                  defaultValue={stop.vehicle?.id ?? ""}
+                  aria-label="Truck"
+                >
+                  <option value="" disabled>
+                    Choose a truck…
+                  </option>
+                  {vehicles.map((vehicle) => (
+                    <option key={vehicle.id} value={vehicle.id}>
+                      {vehicle.name}
+                    </option>
+                  ))}
+                </NativeSelect>
+                <Button type="submit" variant="outline">
+                  Save
+                </Button>
+              </form>
+            ) : canManage && vehicles.length === 0 ? (
+              <p className="mt-2 text-xs text-muted-foreground">
+                Register trucks under Detention settings first.
+              </p>
+            ) : null}
           </Card>
 
           <Card className="p-5">

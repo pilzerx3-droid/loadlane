@@ -69,6 +69,8 @@ export interface StopDetail extends Omit<BoardItem, "phase" | "freeTimeRemaining
   evidence: EventEvidence[];
   /** Whether the stored events still match their seals. */
   chain: ChainReport;
+  /** The truck named for this transport, whose own unit may back up the times (ADR 0029). */
+  vehicle: { id: string; name: string } | null;
   claim: { id: string; status: ClaimStatus; amountCents: number } | null;
 }
 
@@ -458,6 +460,18 @@ export class DetentionService {
     });
   }
 
+  private async vehicleOf(
+    client: pg.PoolClient,
+    transportId: string,
+  ): Promise<{ id: string; name: string } | null> {
+    const row = await client.query<{ id: string; name: string }>(
+      `SELECT v.id, v.name FROM transport_vehicle tv JOIN telematics_vehicle v ON v.id = tv.vehicle_id
+       WHERE tv.transport_id = $1`,
+      [transportId],
+    );
+    return row.rows[0] ?? null;
+  }
+
   private async claimsByStop(
     client: pg.PoolClient,
     stopIds: readonly string[],
@@ -530,6 +544,7 @@ export class DetentionService {
         events: item.events,
         evidence: gradeEvents(item.events, item.facility, trail),
         chain: await verifyChain(client, stopId),
+        vehicle: await this.vehicleOf(client, item.transport.id),
         claim,
       };
     });

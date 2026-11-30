@@ -13,6 +13,7 @@ import {
 import { BILLING_INCREMENTS } from "@loadlane/shared";
 import {
   addDriverAction,
+  addVehicleAction,
   archiveDriverAction,
   deleteTermsAction,
   saveAutomationAction,
@@ -29,6 +30,7 @@ import {
   driverListSchema,
   facilityListSchema,
   termsListSchema,
+  vehicleListSchema,
 } from "../../../lib/detention-api";
 import {
   ANCHOR_LABELS,
@@ -65,6 +67,7 @@ export default async function SettingsPage({
     content = <Notice>Loadlane Detention is not switched on for this organization.</Notice>;
   else {
     const automation = await callDetention(viewer, "/v1/automation", automationSchema);
+    const vehicles = await callDetention(viewer, "/v1/detention/vehicles", vehicleListSchema);
     const [terms, drivers, facilities, customers] = await Promise.all([
       callDetention(viewer, "/v1/detention/terms", termsListSchema),
       callDetention(viewer, "/v1/detention/drivers", driverListSchema),
@@ -324,6 +327,72 @@ export default async function SettingsPage({
                 ))}
               </ul>
             )}
+          </Card>
+
+          <Card className="space-y-3 p-5">
+            <CardHeader>
+              <CardTitle>Trucks with their own unit (telematics)</CardTitle>
+            </CardHeader>
+            <p className="text-sm text-muted-foreground">
+              Positions from a truck&apos;s own unit back up the times better than a phone. Register
+              the truck here, create an API key with the permission &quot;Send truck positions&quot;
+              under Integrations, and let your telematics system send positions to{" "}
+              <code className="font-mono">/v1/integration/telemetry/positions</code>. Then choose
+              the truck on the stop page of each transport. Nothing is shown that was not received.
+            </p>
+            {vehicles.ok && vehicles.data.items.length > 0 ? (
+              <ul className="divide-y divide-border text-sm">
+                {vehicles.data.items.map((vehicle) => (
+                  <li key={vehicle.id} className="py-2">
+                    <span className="font-medium">{vehicle.name}</span>{" "}
+                    <span className="text-muted-foreground">
+                      · {vehicle.provider} {vehicle.externalId} ·{" "}
+                      {vehicle.positionCount === 0
+                        ? "no positions received yet"
+                        : `${vehicle.positionCount.toLocaleString("en-US")} positions, newest ${vehicle.lastPositionAt ? new Date(vehicle.lastPositionAt).toLocaleString("en-US") : ""}`}
+                    </span>
+                    {vehicle.archived ? <Badge className="ml-2">Archived</Badge> : null}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-muted-foreground">No trucks registered yet.</p>
+            )}
+            {canManage ? (
+              <form
+                action={addVehicleAction}
+                className="flex flex-wrap items-end gap-3 border-t border-border pt-4"
+              >
+                <div>
+                  <Label htmlFor="vehicle-name">Name</Label>
+                  <Input
+                    id="vehicle-name"
+                    name="name"
+                    required
+                    maxLength={80}
+                    placeholder="Truck 114"
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="vehicle-provider">Source system</Label>
+                  <Input
+                    id="vehicle-provider"
+                    name="provider"
+                    required
+                    pattern="[a-z0-9][a-z0-9_\-]{0,39}"
+                    maxLength={40}
+                    placeholder="samsara"
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="vehicle-external">Vehicle id there</Label>
+                  <Input id="vehicle-external" name="externalId" required maxLength={120} />
+                </div>
+                <Button type="submit" variant="outline">
+                  Add truck
+                </Button>
+              </form>
+            ) : null}
           </Card>
 
           <Card className="space-y-3 p-5">

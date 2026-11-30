@@ -28,10 +28,13 @@ import {
   lookupKindSchema,
   lookupQuerySchema,
   lookupResultSchema,
+  telemetryBatchSchema,
+  telemetryResultSchema,
   type CreatedKey,
   type InboundResult,
   type KeySummary,
   type LookupResult,
+  type TelemetryResult,
 } from "./integration.schemas.ts";
 import type { IntegrationService } from "./integration-service.ts";
 import { API_KEY_SERVICE, INTEGRATION_SERVICE } from "./tokens.ts";
@@ -114,6 +117,24 @@ export class IntegrationController {
   ): Promise<LookupResult> {
     const grant = await this.service.authenticate(key, "lookup:read");
     return this.service.lookup(grant, kind, query);
+  }
+
+  @Post("telemetry/positions")
+  @HttpCode(200)
+  @Public()
+  @keyHeader
+  @ApiRoute({
+    summary:
+      "Send truck positions from the carrier's own telematics system (scope telemetry:write). The vehicle must be registered first (Detention settings). Unknown vehicles are rejected, repeats are counted as duplicates.",
+    body: telemetryBatchSchema,
+    response: telemetryResultSchema,
+  })
+  async telemetry(
+    @Headers("x-api-key") key: unknown,
+    @Body(new ZodPipe(telemetryBatchSchema)) body: z.output<typeof telemetryBatchSchema>,
+  ): Promise<TelemetryResult> {
+    const grant = await this.service.authenticate(key, "telemetry:write");
+    return this.service.ingestPositions(grant, body);
   }
 
   @Post("transports")

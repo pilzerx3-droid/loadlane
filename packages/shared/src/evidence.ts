@@ -24,6 +24,8 @@ export const LATE_REPORT_MS = 10 * 60_000;
 export const USABLE_ACCURACY_M = 200;
 /** A trail point is trusted when its device clock and the server's clock agree this closely. */
 export const TRAIL_CLOCK_AGREEMENT_MS = 2 * 60_000;
+/** A truck unit's feed passes through other systems and may arrive a little later. */
+export const TELEMATICS_CLOCK_AGREEMENT_MS = 15 * 60_000;
 /** How close in time a trail point must be to the event to back it up. */
 export const TRAIL_WINDOW_MS = 10 * 60_000;
 /** Faster than this between two positions is not a truck (about 150 mph). */
@@ -41,6 +43,8 @@ export interface EvidenceEvent {
 
 /** A position the server received (not made up later): device time and server time are both known. */
 export interface TrailPoint {
+  /** Where the reading came from. Default: the driver's phone. */
+  origin?: "driver_phone" | "carrier_telematics";
   latitude: number;
   longitude: number;
   accuracyM: number | null;
@@ -61,7 +65,11 @@ const ms = (iso: string): number => new Date(iso).getTime();
 /** Positions the server can rely on for timing: the device clock and the server clock agree. */
 export function trustedTrail(trail: readonly TrailPoint[]): TrailPoint[] {
   return trail.filter(
-    (point) => Math.abs(ms(point.receivedAt) - ms(point.recordedAt)) <= TRAIL_CLOCK_AGREEMENT_MS,
+    (point) =>
+      Math.abs(ms(point.receivedAt) - ms(point.recordedAt)) <=
+      (point.origin === "carrier_telematics"
+        ? TELEMATICS_CLOCK_AGREEMENT_MS
+        : TRAIL_CLOCK_AGREEMENT_MS),
   );
 }
 
@@ -157,13 +165,23 @@ export function assessEvidence(
       const matching = near.filter(
         (point) => geofenceState(facility, point, point.accuracyM) === expected,
       );
+      const fromTruck = (list: readonly TrailPoint[]) =>
+        list.filter((point) => point.origin === "carrier_telematics").length;
       if (matching.length > 0) {
         corroborated = true;
         good.push(
           `${matching.length} separate position report(s) received around that time agree.`,
         );
+        if (fromTruck(matching) > 0) {
+          good.push(
+            `${fromTruck(matching)} of them come from the truck's own unit, supplied by the carrier's system.`,
+          );
+        }
       } else {
         bad.push("Positions received around that time do NOT agree with this event.");
+        if (fromTruck(near) > 0) {
+          bad.push("This includes readings from the truck's own unit.");
+        }
       }
     } else {
       bad.push("No position reports from around that time back it up.");

@@ -40,7 +40,13 @@ export async function purgeExpiredPositions(pool: pg.Pool): Promise<RetentionRep
       const last = await client.query(
         `DELETE FROM last_position WHERE transport_id IN (${eligible})`,
       );
+      // Positions from a truck's unit (ADR 0029) are kept for the same period, counted from receipt.
+      const truck = await client.query(
+        `DELETE FROM telematics_position
+         WHERE received_at < now() - make_interval(days => (SELECT position_retention_days FROM organization LIMIT 1))`,
+      );
       report.positionsDeleted += events.rowCount ?? 0;
+      report.positionsDeleted += truck.rowCount ?? 0;
       report.lastPositionsDeleted += last.rowCount ?? 0;
     });
   }
