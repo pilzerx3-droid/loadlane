@@ -1,6 +1,6 @@
 # ADR 0026: Loadlane Detention
 
-Status: Accepted for phase 1 (data model and calculation); later phases follow the plan agreed on 2026-11-30.
+Status: Accepted. Phases 1 to 6 are built (2026-11-30).
 
 ## Context
 
@@ -30,3 +30,15 @@ Loadlane Detention is the first product that can be sold on its own: it records 
 - Editing a transport replaces its stops. A stop that has events or a claim must not be replaced (the foreign keys refuse it); phase 2 returns a clear error for it.
 - The PDF map is drawn as vectors (geofence and GPS points) without a background map, because there is no tile-to-image service. This is stated on the PDF.
 - Open product decisions with the defaults used until answered: late arrival (`clock_from_arrival`), window anchor (`window_start`), rounding (`up`, 15 minutes), claim wording (facts only, no legal claim).
+
+## What phases 2 to 6 added
+
+- **Driver side (phase 2):** `/v1/driver/detention` and `/v1/driver/detention/events` through the Driver Link (same token, expiry, revocation and rate limit as the rest). The driver sees times only, never rates. Buttons and geofence count the same. The server checks a geofence event itself: arrival needs a position inside the circle (the GPS accuracy must fit inside it), departure needs one outside. Positions are kept only while the driver agreed; the consent text is version 2 and says that arrival and departure are recorded. Repeating an event changes nothing; Departed needs Arrived.
+- **Dispatcher side (phase 3):** board, key figures (detention hours, billable, billed, paid, collection rate, worst facilities, per customer), terms, facilities, drivers, corrections. A dispatcher's entry counts as a correction: for each type the newest dispatcher entry wins, otherwise the first event. Once a claim exists the events of the stop are locked. Warning mail goes to the terms' billing address (or the customer's contact address): once per stop for "approaching" (30 minutes before the free time ends), "started" and "summary" (only when there was detention).
+- **Claims (phase 4):** the claim snapshot also freezes the GPS points near the facility (half an hour before arrival to half an hour after departure, at most 300) and the list of documents, so the PDF stays the same later. The PDF draws the geofence and the points as vectors without a background map and says so. JPEG and PNG photos are embedded. Sending mails the PDF and moves a draft to sent. Claim statuses are in `detention-claim.ts`.
+- **Landing page and plan flag (phase 5):** `/detention` is public and shows sample data computed by the same engine; the price (39 USD per truck and month, 14-day trial) is a placeholder and nothing is charged. A trial is not self-service yet: Loadlane switches the module on.
+- **Demo data and tests (phase 6):** `pnpm demo:detention`, and an end-to-end test of the path load, driver link, taps, claim and PDF.
+
+## Still open
+
+Telematics (ELD) connection, SMS, payment, legal texts (terms of use, privacy, claim wording), a self-service trial, a background map in the PDF, and real mail and webhook tests with outside systems. Positions that are frozen into a claim outlive the 30-day retention of driver positions: the retention period for claims is for the product owner and counsel to decide.

@@ -12,7 +12,8 @@
     "test": "vitest run --passWithNoTests",
     "build": "tsc -p tsconfig.json --noEmit && node build.mjs",
     "start": "node dist/main.js",
-    "demo:seed": "node dist/demo-seed.js"
+    "demo:seed": "node dist/demo-seed.js",
+    "demo:detention": "node dist/detention-demo.js"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1178.0",
