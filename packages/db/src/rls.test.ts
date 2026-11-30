@@ -49,6 +49,11 @@ const TENANT_TABLES = [
   "webhook_delivery",
   "alert_mail_setting",
   "alert_mail_sent",
+  "driver",
+  "detention_terms",
+  "stop_event",
+  "detention_claim",
+  "detention_claim_event",
 ] as const;
 
 /** Tables in schema public that deliberately have no row-level security. */
@@ -117,8 +122,8 @@ async function seedOrganization(
       "INSERT INTO transport (organization_id, number, customer_id, created_by_user_id) VALUES ($1, 1, $2, $3) RETURNING id",
       [organizationId, customerRow.rows[0]?.id, adminUserId],
     );
-    await c.query(
-      "INSERT INTO stop (organization_id, transport_id, sequence, type, location_id, window_start, window_end) VALUES ($1, $2, 1, 'pickup', $3, now(), now() + interval '2 hours')",
+    const stopRow = await c.query<{ id: string }>(
+      "INSERT INTO stop (organization_id, transport_id, sequence, type, location_id, window_start, window_end) VALUES ($1, $2, 1, 'pickup', $3, now(), now() + interval '2 hours') RETURNING id",
       [organizationId, transportRow.rows[0]?.id, locationRow.rows[0]?.id],
     );
     await c.query(
@@ -136,6 +141,26 @@ async function seedOrganization(
     await c.query(
       "INSERT INTO driver_consent (organization_id, driver_link_id, text_version) VALUES ($1, $2, 1)",
       [organizationId, linkRow.rows[0]?.id],
+    );
+    await c.query(
+      "INSERT INTO driver (organization_id, name, phone) VALUES ($1, 'Driver', '555-0100')",
+      [organizationId],
+    );
+    await c.query(
+      "INSERT INTO detention_terms (organization_id, customer_id, created_by_user_id) VALUES ($1, $2, $3)",
+      [organizationId, customerRow.rows[0]?.id, adminUserId],
+    );
+    await c.query(
+      "INSERT INTO stop_event (organization_id, stop_id, type, source, occurred_at, latitude, longitude, accuracy_m, driver_link_id) VALUES ($1, $2, 'arrived', 'geofence', now(), 32.78, -96.8, 15, $3)",
+      [organizationId, stopRow.rows[0]?.id, linkRow.rows[0]?.id],
+    );
+    const claimRow = await c.query<{ id: string }>(
+      "INSERT INTO detention_claim (organization_id, stop_id, customer_id, engine_version, billable_minutes, hourly_rate_cents, amount_cents, snapshot, created_by_user_id) VALUES ($1, $2, $3, 1, 60, 7500, 7500, '{}', $4) RETURNING id",
+      [organizationId, stopRow.rows[0]?.id, customerRow.rows[0]?.id, adminUserId],
+    );
+    await c.query(
+      "INSERT INTO detention_claim_event (organization_id, claim_id, kind, to_status, actor_user_id) VALUES ($1, $2, 'created', 'draft', $3)",
+      [organizationId, claimRow.rows[0]?.id, adminUserId],
     );
     const calculationRow = await c.query<{ id: string }>(
       `INSERT INTO calculation (organization_id, customer_id, name, engine_version, pricing_mode, input, result, cost_cents, price_cents, contribution_cents, markup_bp, margin_bp, created_by_user_id)
@@ -424,6 +449,27 @@ describe("tenant isolation", () => {
       [
         "last_position",
         "INSERT INTO last_position (organization_id, transport_id, recorded_at, received_at, latitude, longitude) VALUES ($1, gen_random_uuid(), now(), now(), 1, 1)",
+        [orgB],
+      ],
+      ["driver", "INSERT INTO driver (organization_id, name) VALUES ($1, 'Forged')", [orgB]],
+      [
+        "detention_terms",
+        "INSERT INTO detention_terms (organization_id, customer_id, created_by_user_id) VALUES ($1, gen_random_uuid(), $2)",
+        [orgB, userA],
+      ],
+      [
+        "stop_event",
+        "INSERT INTO stop_event (organization_id, stop_id, type, source, occurred_at, recorded_by_user_id) VALUES ($1, gen_random_uuid(), 'arrived', 'dispatcher', now(), $2)",
+        [orgB, userA],
+      ],
+      [
+        "detention_claim",
+        "INSERT INTO detention_claim (organization_id, stop_id, customer_id, engine_version, billable_minutes, hourly_rate_cents, amount_cents, snapshot, created_by_user_id) VALUES ($1, gen_random_uuid(), gen_random_uuid(), 1, 0, 0, 0, '{}', $2)",
+        [orgB, userA],
+      ],
+      [
+        "detention_claim_event",
+        "INSERT INTO detention_claim_event (organization_id, claim_id, kind) VALUES ($1, gen_random_uuid(), 'created')",
         [orgB],
       ],
       ["transport_counter", "INSERT INTO transport_counter (organization_id) VALUES ($1)", [orgB]],
@@ -927,6 +973,110 @@ describe("tenant isolation", () => {
     );
   });
 
+  it("detention: events and claim history are append only, a claim keeps its amounts, terms stay unique", async () => {
+    // events: no change, no delete, not even for the organization that owns them
+    await expectPgError(
+      run({ organizationId: orgA }, (c) => c.query("UPDATE stop_event SET type = 'departed'")),
+      "42501",
+    );
+    await expectPgError(
+      run({ organizationId: orgA }, (c) => c.query("DELETE FROM stop_event")),
+      "42501",
+    );
+    await expectPgError(
+      run({ organizationId: orgA }, (c) => c.query("DELETE FROM detention_claim_event")),
+      "42501",
+    );
+    // a claim: status can change, the amount cannot
+    await run({ organizationId: orgA }, (c) =>
+      c.query("UPDATE detention_claim SET status = 'sent', status_changed_at = now()"),
+    );
+    await expectPgError(
+      run({ organizationId: orgA }, (c) => c.query("UPDATE detention_claim SET amount_cents = 1")),
+      "42501",
+    );
+    await expectPgError(
+      run({ organizationId: orgA }, (c) => c.query("UPDATE detention_claim SET status = 'lost'")),
+      "23514",
+    );
+    // the other organization cannot touch it
+    const touched = await run({ organizationId: orgB }, (c) =>
+      c.query("UPDATE detention_claim SET status = 'paid' WHERE organization_id = $1", [orgA]),
+    );
+    expect(touched.rowCount).toBe(0);
+    // a stop event needs its actor: a person for dispatcher events, a link for the rest
+    await expectPgError(
+      run({ organizationId: orgA }, (c) =>
+        c.query(
+          "INSERT INTO stop_event (organization_id, stop_id, type, source, occurred_at) SELECT organization_id, id, 'arrived', 'dispatcher', now() FROM stop",
+        ),
+      ),
+      "23514",
+    );
+    await expectPgError(
+      run({ organizationId: orgA }, (c) =>
+        c.query(
+          "INSERT INTO stop_event (organization_id, stop_id, type, source, occurred_at, latitude) SELECT organization_id, id, 'arrived', 'driver', now(), 10 FROM stop",
+        ),
+      ),
+      "23514",
+    );
+    // terms: one default per customer, and values stay in range
+    await expectPgError(
+      run({ organizationId: orgA, userId: userA }, (c) =>
+        c.query(
+          "INSERT INTO detention_terms (organization_id, customer_id, created_by_user_id) SELECT organization_id, customer_id, $1 FROM detention_terms",
+          [userA],
+        ),
+      ),
+      "23505",
+    );
+    await expectPgError(
+      run({ organizationId: orgA }, (c) =>
+        c.query("UPDATE detention_terms SET billing_increment_minutes = 7"),
+      ),
+      "23514",
+    );
+  });
+
+  it("organization: a tenant cannot switch modules on for itself", async () => {
+    await expectPgError(
+      run({ organizationId: orgA }, (c) =>
+        c.query("UPDATE organization SET enabled_modules = ARRAY['detention'] WHERE id = $1", [
+          orgA,
+        ]),
+      ),
+      "42501",
+    );
+    await testDb.ownerPool.query(
+      "UPDATE organization SET enabled_modules = ARRAY['detention'] WHERE id = $1",
+      [orgA],
+    );
+    const result = await run({ organizationId: orgA }, (c) =>
+      c.query<{ enabled_modules: string[] }>("SELECT enabled_modules FROM organization"),
+    );
+    expect(result.rows[0]?.enabled_modules).toEqual(["detention"]);
+    await testDb.ownerPool.query("UPDATE organization SET enabled_modules = '{}' WHERE id = $1", [
+      orgA,
+    ]);
+  });
+
+  it("location: the geofence radius and facility free time stay in range", async () => {
+    await expectPgError(
+      run({ organizationId: orgA }, (c) => c.query("UPDATE location SET geofence_radius_m = 5")),
+      "23514",
+    );
+    await expectPgError(
+      run({ organizationId: orgA }, (c) =>
+        c.query("UPDATE location SET detention_free_time_minutes = 5000"),
+      ),
+      "23514",
+    );
+    await run({ organizationId: orgA }, (c) =>
+      c.query("UPDATE location SET geofence_radius_m = 250, detention_free_time_minutes = 90"),
+    );
+  });
+
   it("returns nothing and rejects writes when no tenant is set", async () => {
     for (const table of [
       "organization",
@@ -963,6 +1113,11 @@ describe("tenant isolation", () => {
       "webhook_delivery",
       "alert_mail_setting",
       "alert_mail_sent",
+      "driver",
+      "detention_terms",
+      "stop_event",
+      "detention_claim",
+      "detention_claim_event",
     ]) {
       expect(await count({}, `FROM ${table}`), table).toBe(0);
     }

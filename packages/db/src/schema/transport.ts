@@ -15,6 +15,7 @@ import {
 import { appUser } from "./app-user.ts";
 import { createdAtColumn, idColumn, updatedAtColumn } from "./columns.ts";
 import { carrier, customer, location } from "./directory.ts";
+import { driver } from "./driver.ts";
 import { organization } from "./organization.ts";
 
 /** Must equal TRANSPORT_STATUSES in packages/shared (a test in apps/api compares them). */
@@ -66,6 +67,8 @@ export const transport = pgTable(
     status: transportStatusEnum("status").notNull().default("created"),
     customerId: uuid("customer_id").notNull(),
     carrierId: uuid("carrier_id"),
+    /** The driver doing this transport, when known (ADR 0026). */
+    driverId: uuid("driver_id"),
     customerReference: text("customer_reference"),
     purchaseOrder: text("purchase_order"),
     /** Total weight in pounds (US default, ADR 0005). */
@@ -95,6 +98,11 @@ export const transport = pgTable(
       name: "transport_carrier_org_fk",
       columns: [t.carrierId, t.organizationId],
       foreignColumns: [carrier.id, carrier.organizationId],
+    }),
+    foreignKey({
+      name: "transport_driver_org_fk",
+      columns: [t.driverId, t.organizationId],
+      foreignColumns: [driver.id, driver.organizationId],
     }),
     check("transport_weight_positive", sql`${t.weightLb} IS NULL OR ${t.weightLb} > 0`),
     check("transport_pieces_positive", sql`${t.pieces} IS NULL OR ${t.pieces} > 0`),
@@ -141,6 +149,7 @@ export const stop = pgTable(
     updatedAt: updatedAtColumn(),
   },
   (t) => [
+    unique("stop_id_org_key").on(t.id, t.organizationId),
     unique("stop_transport_sequence_key").on(t.transportId, t.sequence),
     foreignKey({
       name: "stop_transport_org_fk",

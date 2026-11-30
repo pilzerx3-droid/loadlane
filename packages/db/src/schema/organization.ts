@@ -40,6 +40,11 @@ export const organization = pgTable(
      * positions are deleted (ADR 0015). 30 until the product owner confirms the legal period.
      */
     positionRetentionDays: integer("position_retention_days").notNull().default(30),
+    /** Modules this organization may use besides the core product, for example "detention" (ADR 0026). Set by Loadlane, not by the organization. */
+    enabledModules: text("enabled_modules")
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
     createdAt: createdAtColumn(),
     updatedAt: updatedAtColumn(),
     deletedAt: timestamp("deleted_at", { withTimezone: true, mode: "date" }),
@@ -49,6 +54,7 @@ export const organization = pgTable(
   (t) => [
     uniqueIndex("organization_slug_key").on(t.slug),
     index("organization_created_by_idx").on(t.createdByUserId),
+    check("organization_modules_known", sql`${t.enabledModules} <@ ARRAY['detention']::text[]`),
     check("organization_slug_format", sql`${t.slug} ~ '^[a-z0-9]+(-[a-z0-9]+)*$'`),
     check("organization_currency_format", sql`${t.currency} ~ '^[A-Z]{3}$'`),
     check(

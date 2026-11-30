@@ -3,6 +3,7 @@ import {
   check,
   doublePrecision,
   index,
+  integer,
   pgTable,
   text,
   timestamp,
@@ -104,6 +105,10 @@ export const location = pgTable(
     /** When the coordinates were set, and by whom: a geocoding provider or a person. */
     geocodedAt: timestamp("geocoded_at", { withTimezone: true, mode: "date" }),
     geocodeSource: text("geocode_source"),
+    /** Detention (ADR 0026): the circle around the coordinates that counts as "at the facility", in meters. */
+    geofenceRadiusM: integer("geofence_radius_m"),
+    /** Detention: free time for this facility in minutes; null means the customer's terms decide. */
+    detentionFreeTimeMinutes: integer("detention_free_time_minutes"),
     archivedAt: archivedAtColumn(),
     createdAt: createdAtColumn(),
     updatedAt: updatedAtColumn(),
@@ -120,6 +125,14 @@ export const location = pgTable(
     check(
       "location_coordinates_range",
       sql`${t.latitude} BETWEEN -90 AND 90 AND ${t.longitude} BETWEEN -180 AND 180 OR ${t.latitude} IS NULL`,
+    ),
+    check(
+      "location_geofence_radius",
+      sql`${t.geofenceRadiusM} IS NULL OR ${t.geofenceRadiusM} BETWEEN 30 AND 5000`,
+    ),
+    check(
+      "location_detention_free_time",
+      sql`${t.detentionFreeTimeMinutes} IS NULL OR ${t.detentionFreeTimeMinutes} BETWEEN 0 AND 1440`,
     ),
     check(
       "location_geocode_source",

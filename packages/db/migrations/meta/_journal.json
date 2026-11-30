@@ -204,6 +204,13 @@
       "when": 1796024562731,
       "tag": "0028_freight_code_us_states",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1796026404458,
+      "tag": "0029_detention",
+      "breakpoints": true
     }
   ]
 }

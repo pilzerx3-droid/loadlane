@@ -76,6 +76,8 @@ Maps, routing and e-mail (ADR 0021): outside services sit behind interfaces in `
 
 Equipment, mode and freight codes (ADR 0025): a transport has optional `equipment`, `transportMode` and `freightCode` (for example ITTX02 = ISO tank container, Texas, truck; the middle letters are a US state or DC). The only definition is `packages/shared/src/freight-code.ts`; a code fills the other two fields and must agree with them. The letters follow US trade terms (IT, TK, DV, IC, AF); the product owner's original TL is still read and rewritten to IT because TL means truckload in the US. Only 02 (road) was given; the other digits are proposed defaults to confirm.
 
+Loadlane Detention (ADR 0026, in progress): a sellable module inside Loadlane that records waiting time at stops and builds claims. Phase 1 exists: `packages/shared/src/detention.ts` (the pure rules, `calculateDetention`) and the tables `driver`, `detention_terms`, `stop_event` (append only), `detention_claim` (immutable amounts), `detention_claim_event`; `organization.enabled_modules` is set by Loadlane, never by the tenant. Not built yet: driver page, dashboard, mail, PDF, landing page.
+
 ## Current phase
 
 Phases 1 to 6 are built (see `docs/backlog-phase-*.md`), plus maps, routing and e-mail (ADR 0021). Open: SAP connector (needs a test system; ADR 0009), legal texts and retention periods (product owner), hosted environment (ADR 0018, deferred), partner API keys.
