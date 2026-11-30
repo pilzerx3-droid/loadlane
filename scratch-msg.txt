@@ -1,6 +1,0 @@
-feat: optional expiry date for partner API keys (default one year in the form)
-
-An expired key is refused like an unknown one and shown as expired; the
-database clock decides. Keys without a date keep working as before.
-
-Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
