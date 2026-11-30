@@ -160,6 +160,7 @@ export {
   type StopEventSource,
   type StopEventType,
 } from "./detention.ts";
+export { csvCell, toCsv, type CsvCell } from "./csv.ts";
 export { distanceMeters, geofenceState, type Geofence, type LatLng } from "./geo.ts";
 export {
   BILLED_CLAIM_STATUSES,

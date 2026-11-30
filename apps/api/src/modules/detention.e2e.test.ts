@@ -610,6 +610,35 @@ describe("claims", () => {
     });
     expect(refused.status).toBe(400);
   });
+
+  it("exports the claims as CSV for accounting, only this organization's, filtered by status", async () => {
+    const s = await scenario();
+    const other = await scenario();
+    await finished(s);
+    await finished(other);
+    await api.call("/v1/detention/claims", { ...s.as, json: { stopId: s.pickupStopId } });
+    await api.call("/v1/detention/claims", { ...other.as, json: { stopId: other.pickupStopId } });
+
+    const headers = {
+      authorization: `Bearer ${s.as.token}`,
+      "x-organization-id": s.organizationId,
+    };
+    const all = await fetch(`${api.baseUrl}/v1/detention/claims-export`, { headers });
+    expect(all.status).toBe(200);
+    expect(all.headers.get("content-type")).toContain("text/csv");
+    expect(all.headers.get("content-disposition")).toContain("detention-claims.csv");
+    const lines = (await all.text()).trimEnd().split("\r\n");
+    expect(lines[0]).toBe(
+      "Reference,Customer,Facility,Billable minutes,Amount (USD),Status,Created (UTC),Status changed (UTC)",
+    );
+    expect(lines).toHaveLength(2);
+    expect(lines[1]).toMatch(/,draft,/);
+    expect(lines[1]).toMatch(/,\d+\.\d{2},draft,/);
+
+    const paid = await fetch(`${api.baseUrl}/v1/detention/claims-export?status=paid`, { headers });
+    expect((await paid.text()).trimEnd().split("\r\n")).toHaveLength(1);
+  });
+
   it("keeps claims of another organization out of sight", async () => {
     const a = await scenario();
     const b = await scenario();

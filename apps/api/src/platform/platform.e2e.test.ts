@@ -348,6 +348,7 @@ describe("OpenAPI document", () => {
       "DetentionController.claim",
       "DetentionController.claimStatus",
       "DetentionController.claims",
+      "DetentionController.claimsCsv",
       "DetentionController.createClaim",
       "DetentionController.createDriver",
       "DetentionController.deleteTerms",

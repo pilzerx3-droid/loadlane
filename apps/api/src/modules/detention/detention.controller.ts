@@ -14,6 +14,7 @@ import {
   Res,
   StreamableFile,
 } from "@nestjs/common";
+import { toCsv } from "@loadlane/shared";
 import type { Response } from "express";
 import type { z } from "zod";
 import { RequirePermissions } from "../../platform/access.ts";
@@ -251,6 +252,47 @@ export class DetentionController {
     @Body(new ZodPipe(claimCreateSchema)) body: z.output<typeof claimCreateSchema>,
   ) {
     return this.service.createClaim(contextOf(request), body.stopId);
+  }
+
+  @Get("claims-export")
+  @RequirePermissions("detention:read")
+  @ApiRoute({
+    summary:
+      "The claims (newest 200, optionally one status) as a CSV file for accounting: reference, customer, facility, minutes, amount in dollars, status, dates.",
+    response: looseResponse,
+    query: claimListQuerySchema,
+  })
+  async claimsCsv(
+    @Req() request: TenantRequest,
+    @Query(new ZodPipe(claimListQuerySchema)) query: z.output<typeof claimListQuerySchema>,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<StreamableFile> {
+    const { items } = await this.service.listClaims(contextOf(request), query.status);
+    const csv = toCsv(
+      [
+        "Reference",
+        "Customer",
+        "Facility",
+        "Billable minutes",
+        "Amount (USD)",
+        "Status",
+        "Created (UTC)",
+        "Status changed (UTC)",
+      ],
+      items.map((claim) => [
+        claim.reference,
+        claim.customerName,
+        claim.facilityName,
+        claim.billableMinutes,
+        (claim.amountCents / 100).toFixed(2),
+        claim.status,
+        claim.createdAt,
+        claim.statusChangedAt,
+      ]),
+    );
+    response.setHeader("Content-Type", "text/csv; charset=utf-8");
+    response.setHeader("Content-Disposition", 'attachment; filename="detention-claims.csv"');
+    return new StreamableFile(Buffer.from(csv, "utf8"));
   }
 
   @Get("claims/:id")

@@ -106,9 +106,18 @@ export default async function ClaimsPage({
         title="Detention claims"
         description="What you have claimed from customers, and where each claim stands"
         actions={
-          <Button asChild variant="outline">
-            <a href="/detention/board">Back to Detention</a>
-          </Button>
+          <div className="flex gap-2">
+            {allowed && detentionEnabled(viewer) ? (
+              <Button asChild variant="outline">
+                <a href={`/detention/claims/export${filter ? `?status=${filter}` : ""}`}>
+                  Export CSV
+                </a>
+              </Button>
+            ) : null}
+            <Button asChild variant="outline">
+              <a href="/detention/board">Back to Detention</a>
+            </Button>
+          </div>
         }
       />
       <form method="get" className="mb-4 flex items-center gap-3">
