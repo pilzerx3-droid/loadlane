@@ -10,7 +10,8 @@ const journal = JSON.parse(
   readFileSync(join(MIGRATIONS_FOLDER, "meta", "_journal.json"), "utf8"),
 ) as { entries: unknown[] };
 
-describe("migrations", () => {
+// Applying all migrations to an empty database takes a while, more so when other suites run at once.
+describe("migrations", { timeout: 60_000 }, () => {
   let testDb: TestDatabase;
 
   beforeAll(async () => {

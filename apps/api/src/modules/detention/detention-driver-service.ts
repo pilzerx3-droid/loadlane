@@ -68,7 +68,8 @@ export interface DriverEventInput {
 }
 
 const MIDDLE_EVENTS: readonly StopEventType[] = ["checked_in", "docked", "loaded_unloaded"];
-const MAX_EVENT_AGE_MS = 12 * 3_600_000;
+/** Default for how long ago a driver may say something happened; older times go through a dispatcher (ADR 0028). */
+export const DEFAULT_DRIVER_MAX_BACKDATE_MS = 30 * 60_000;
 const MAX_CLOCK_SKEW_MS = 5 * 60_000;
 
 function nextEvents(types: ReadonlySet<StopEventType>): StopEventType[] {
@@ -84,7 +85,10 @@ function nextEvents(types: ReadonlySet<StopEventType>): StopEventType[] {
  * the driver agreed to share one.
  */
 export class DetentionDriverService {
-  constructor(private readonly pool: pg.Pool) {}
+  constructor(
+    private readonly pool: pg.Pool,
+    private readonly maxBackdateMs: number = DEFAULT_DRIVER_MAX_BACKDATE_MS,
+  ) {}
 
   private async enabled(client: pg.PoolClient): Promise<boolean> {
     const result = await client.query<{ enabled_modules: string[] }>(
@@ -187,11 +191,19 @@ export class DetentionDriverService {
       if (!item || item.transport.id !== grant.transportId) throw new NotFoundException();
 
       const age = now.getTime() - input.occurredAt.getTime();
-      if (age < -MAX_CLOCK_SKEW_MS || age > MAX_EVENT_AGE_MS) {
+      if (age > this.maxBackdateMs) {
+        throw new ConflictException({
+          statusCode: 409,
+          code: "event_too_old",
+          message:
+            "That time is too long ago to report from this page. Tell your dispatcher; they will enter it.",
+        });
+      }
+      if (age < -MAX_CLOCK_SKEW_MS) {
         throw new ValidationFailedError([
           {
             path: "occurredAt",
-            message: age < 0 ? "is in the future" : "is too long ago",
+            message: "is in the future",
             code: "invalid_value",
           },
         ]);

@@ -1,7 +1,8 @@
 import { Module } from "@nestjs/common";
 import type pg from "pg";
 import type { ObjectStorage } from "../../platform/object-storage.ts";
-import { APP_POOL, OBJECT_STORAGE } from "../../platform/tokens.ts";
+import type { RuntimeConfig } from "../../config/env.ts";
+import { API_CONFIG, APP_POOL, OBJECT_STORAGE } from "../../platform/tokens.ts";
 import { DriverLinkModule } from "../driver-link/index.ts";
 import { MAIL_SERVICE, NotificationsModule, type MailService } from "../notifications/index.ts";
 import { DetentionAutomationController } from "./detention-automation.controller.ts";
@@ -49,8 +50,9 @@ import {
     },
     {
       provide: DETENTION_DRIVER_SERVICE,
-      inject: [APP_POOL],
-      useFactory: (pool: pg.Pool) => new DetentionDriverService(pool),
+      inject: [APP_POOL, API_CONFIG],
+      useFactory: (pool: pg.Pool, config: RuntimeConfig) =>
+        new DetentionDriverService(pool, (config.driverMaxBackdateMinutes ?? 30) * 60_000),
     },
   ],
   exports: [DETENTION_SERVICE, DETENTION_NOTICE_SERVICE, DETENTION_AUTOMATION_SERVICE],

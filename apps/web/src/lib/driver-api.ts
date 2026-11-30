@@ -82,6 +82,7 @@ export type DriverFailure =
   | "consent_required"
   | "tracking_closed"
   | "conflict"
+  | "too_old"
   | "rejected"
   | "unavailable";
 
@@ -94,6 +95,8 @@ export const DRIVER_FAILURE_MESSAGES: Record<DriverFailure, string> = {
   consent_required: "Position sharing is off. Agree below to share your position.",
   tracking_closed: "This transport is finished, so positions are no longer sent.",
   conflict: "That update is not possible right now. Reload the page to see the current status.",
+  too_old:
+    "That time is too long ago to report from this page. Tell your dispatcher, who will enter it.",
   rejected: "Loadlane could not accept that. Please try again.",
   unavailable: "Loadlane could not be reached. Check your connection and try again.",
 };
@@ -139,7 +142,12 @@ export async function driverRequest<S extends z.ZodType>(options: {
   if (response.status === 409) {
     return {
       ok: false,
-      reason: problem.code === "tracking_closed" ? "tracking_closed" : "conflict",
+      reason:
+        problem.code === "tracking_closed"
+          ? "tracking_closed"
+          : problem.code === "event_too_old"
+            ? "too_old"
+            : "conflict",
     };
   }
   if (response.status === 400) return { ok: false, reason: "rejected" };

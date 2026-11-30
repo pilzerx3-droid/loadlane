@@ -8,7 +8,8 @@ import { DETENTION_DEMO_PREFIX, seedDetentionDemo } from "./detention-demo-seed.
 let api: TestApi;
 
 beforeAll(async () => {
-  api = await startTestApi({ storage: new MemoryObjectStorage() }); // MOCK storage for tests
+  // MOCK storage for tests; the demo path records driver taps hours in the past
+  api = await startTestApi({ storage: new MemoryObjectStorage(), driverMaxBackdateMinutes: 720 });
 });
 
 afterAll(async () => {

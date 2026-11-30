@@ -41,13 +41,13 @@ weak or manual time as strong.
 
 - It does not detect a spoofed position that is consistent over time. Real proof needs a source the driver
   cannot touch: ELD or telematics data from the truck, or a customer-side gate record (not built).
-- A driver can still tap a button with a time up to 12 hours ago (existing rule). Such an event is graded
-  `weak` and the claim says so. Whether to shorten that limit (for example to 30 minutes, with older times
-  entered by a dispatcher and shown as manual) is a product decision, not yet taken.
+- A driver can date a tap at most `DRIVER_MAX_BACKDATE_MINUTES` back (default 30, decided by the product
+  owner; the API answers 409 `event_too_old` and the driver is told to ask the dispatcher). Older times are
+  entered by a dispatcher and shown as a manual entry. A tap within the limit but late is still graded by
+  its report delay.
 - The seal protects stored data, not the first report.
 
 ## Open
 
-- Decide the maximum backdating for driver taps.
 - Decide whether claims below a minimum grade need a dispatcher's confirmation before sending.
-- Telematics/ELD connection as the strong evidence source (ADR 0026 open item).
+- Telematics/ELD connection as the strong evidence source: see ADR 0029 (proposed).

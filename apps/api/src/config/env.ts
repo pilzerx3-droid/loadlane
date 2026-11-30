@@ -31,6 +31,8 @@ export interface ApiConfig {
   ors?: { apiKey: string; baseUrl: string };
   /** Anthropic key for reading order text (ADR 0027). Left out: reading answers 503 ai_not_configured. */
   ai?: { apiKey: string; model: string };
+  /** How many minutes back a driver may date an arrival or departure (ADR 0028). Default 30. */
+  driverMaxBackdateMinutes?: number;
   /** Key that encrypts webhook signing secrets (ADR 0022). Left out: creating a webhook answers 503. */
   webhookKey?: Buffer;
   /** Development only: allow http and private addresses as webhook targets. */
@@ -50,7 +52,14 @@ export interface ApiConfig {
 /** What the modules need at run time. Tests pass only the parts they use. */
 export type RuntimeConfig = Pick<ApiConfig, "oidcIssuer" | "oidcAudience"> &
   Partial<
-    Pick<ApiConfig, "maxOrganizationsPerUser" | "appUrl" | "webhookKey" | "webhookAllowPrivate">
+    Pick<
+      ApiConfig,
+      | "maxOrganizationsPerUser"
+      | "appUrl"
+      | "webhookKey"
+      | "webhookAllowPrivate"
+      | "driverMaxBackdateMinutes"
+    >
   >;
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
@@ -75,6 +84,7 @@ const envSchema = z.object({
   MAX_ORGANIZATIONS_PER_USER: z.coerce.number().int().min(1).max(1000).default(3),
   ORS_API_KEY: z.string().min(10).optional(),
   ORS_BASE_URL: z.url().default("https://api.heigit.org"),
+  DRIVER_MAX_BACKDATE_MINUTES: z.coerce.number().int().min(1).max(720).default(30),
   ANTHROPIC_API_KEY: z.string().min(10).optional(),
   AI_MODEL: z.string().min(3).default("claude-sonnet-5-5"),
   WEBHOOK_ENCRYPTION_KEY: z.string().optional(),
@@ -135,6 +145,7 @@ export function loadApiConfig(env: Record<string, string | undefined>): ApiConfi
     ...(values.ANTHROPIC_API_KEY
       ? { ai: { apiKey: values.ANTHROPIC_API_KEY, model: values.AI_MODEL } }
       : {}),
+    driverMaxBackdateMinutes: values.DRIVER_MAX_BACKDATE_MINUTES,
     ...s3Settings(values),
   };
 }

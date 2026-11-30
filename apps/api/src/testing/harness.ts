@@ -62,15 +62,18 @@ export async function startTestApi(
   overrides: Partial<Omit<AppModuleOptions, "config" | "pool">> & {
     maxOrganizationsPerUser?: number;
     webhook?: { key: Buffer; allowPrivate: boolean };
+    /** Default: the API default of 30 minutes. */
+    driverMaxBackdateMinutes?: number;
   } = {},
 ): Promise<TestApi> {
-  const { maxOrganizationsPerUser, webhook, ...appOverrides } = overrides;
+  const { maxOrganizationsPerUser, webhook, driverMaxBackdateMinutes, ...appOverrides } = overrides;
   const db = await createTestDatabase();
   const issuer = await startFakeIssuer("project-123");
   const app: INestApplication = await createApp({
     config: {
       oidcIssuer: issuer.issuer,
       oidcAudience: issuer.audience,
+      ...(driverMaxBackdateMinutes === undefined ? {} : { driverMaxBackdateMinutes }),
       ...(maxOrganizationsPerUser === undefined ? {} : { maxOrganizationsPerUser }),
       ...(webhook ? { webhookKey: webhook.key, webhookAllowPrivate: webhook.allowPrivate } : {}),
     },

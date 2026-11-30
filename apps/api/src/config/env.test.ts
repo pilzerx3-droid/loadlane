@@ -23,6 +23,7 @@ describe("loadApiConfig", () => {
       appUrl: "http://localhost:3000",
       webhookAllowPrivate: false,
       alertMailIntervalMs: 300_000,
+      driverMaxBackdateMinutes: 30,
     });
   });
 

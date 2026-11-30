@@ -12,14 +12,23 @@ import {
 } from "./detention/index.ts";
 
 let api: TestApi;
+// Same application with the real default limit (30 minutes) for dating driver taps back.
+let strictApi: TestApi;
 const mail = new MemoryMailProvider(); // MOCK: nothing leaves the process
 
 beforeAll(async () => {
-  api = await startTestApi({ storage: new MemoryObjectStorage(), mail }); // MOCK storage for tests
+  // Most tests record driver events hours in the past, so the main app allows 12 hours.
+  api = await startTestApi({
+    storage: new MemoryObjectStorage(),
+    mail,
+    driverMaxBackdateMinutes: 720,
+  }); // MOCK storage for tests
+  strictApi = await startTestApi({ storage: new MemoryObjectStorage(), mail });
 });
 
 afterAll(async () => {
   await api.close();
+  await strictApi.close();
 });
 
 type Json = Record<string, unknown>;
@@ -257,7 +266,9 @@ describe("the driver's side", () => {
     const s = await scenario();
     const other = await scenario();
     expect((await press(s, "arrived", new Date(Date.now() + HOUR).toISOString())).status).toBe(400);
-    expect((await press(s, "arrived", ago(30))).status).toBe(400);
+    const old = await press(s, "arrived", ago(30));
+    expect(old.status).toBe(409);
+    expect((await body(old))["code"]).toBe("event_too_old");
     const foreign = await driver(s.token, "detention/events", {
       stopId: other.pickupStopId,
       type: "arrived",
@@ -670,6 +681,30 @@ describe("claims", () => {
     const list = await body(await api.call("/v1/detention/claims", b.as));
     expect(list["items"]).toEqual([]);
     expect((await api.call(`/v1/detention/stops/${a.pickupStopId}`, b.as)).status).toBe(404);
+  });
+});
+
+describe("dating driver taps back (ADR 0028)", () => {
+  it("accepts a tap dated up to 30 minutes back and refuses an older one, which a dispatcher enters instead", async () => {
+    const normal = api;
+    api = strictApi; // the helpers below use whichever app `api` points to
+    try {
+      const s = await scenario();
+      const old = await press(s, "arrived", ago(1));
+      expect(old.status).toBe(409);
+      const refusal = await body(old);
+      expect(refusal["code"]).toBe("event_too_old");
+      expect(refusal["detail"]).toContain("dispatcher");
+      expect((await press(s, "arrived", ago(0.4))).status).toBe(200); // 24 minutes back
+      // the dispatcher can still enter an older time; it is shown as a manual entry
+      const entered = await api.call(`/v1/detention/stops/${s.pickupStopId}/events`, {
+        ...s.as,
+        json: { type: "departed", occurredAt: ago(0.1), note: "Driver phoned" },
+      });
+      expect(entered.status).toBe(201);
+    } finally {
+      api = normal;
+    }
   });
 });
 
