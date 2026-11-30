@@ -197,6 +197,13 @@
       "when": 1796023616713,
       "tag": "0027_freight_code_us_letters",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1796024562731,
+      "tag": "0028_freight_code_us_states",
+      "breakpoints": true
     }
   ]
 }

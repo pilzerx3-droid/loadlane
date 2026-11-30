@@ -22,7 +22,7 @@ export interface TransportFormValues {
   /** Kind of vehicle or container; empty when not set (ADR 0025). */
   equipment: string;
   transportMode: string;
-  /** For example ITUS02. Fills equipment and mode. */
+  /** For example ITTX02. Fills equipment and mode. */
   freightCode: string;
   stops: StopValues[];
 }

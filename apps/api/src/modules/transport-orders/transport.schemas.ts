@@ -73,7 +73,7 @@ const transportFields = {
     .nullable()
     .optional()
     .describe(
-      "Short code: 2 letters equipment, 2 letters country, 2 digits mode, for example ITUS02 (ISO tank container, United States, truck). Fills equipment and transportMode.",
+      "Short code: 2 letters equipment, 2 letters country, 2 digits mode, for example ITTX02 (ISO tank container, Texas, truck). The two middle letters are a US state or DC.. Fills equipment and transportMode.",
     ),
   stops: stopsSchema,
 };
@@ -168,7 +168,7 @@ export const transportDetailSchema = z.object({
   notes: z.string().nullable(),
   equipment: equipmentSchema.nullable(),
   transportMode: modeSchema.nullable(),
-  freightCode: z.string().nullable().describe("For example ITUS02"),
+  freightCode: z.string().nullable().describe("For example ITTX02"),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
   lastPosition: z

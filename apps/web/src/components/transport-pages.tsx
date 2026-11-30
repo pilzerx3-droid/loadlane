@@ -255,6 +255,7 @@ export async function TransportFormPage({ id, quoteId }: { id?: string; quoteId?
           locations={locations.data.items.map((item) => ({
             id: item.id,
             label: `${item.name} (${item.city}, ${item.state})`,
+            state: item.state,
           }))}
           carrierSuggestions={carrierSuggestions}
         />

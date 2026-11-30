@@ -1,6 +1,8 @@
 // How freight is moved (ADR 0025): the kind of equipment, the mode of transport and the short
-// freight code that names both together with a country, for example ITUS02 = ISO tank
-// container (IT) in the United States (US) by truck (02). This file is the only definition: the API validates against it,
+// freight code that names both together with a US state, for example ITTX02 = ISO tank
+// container (IT) in Texas (TX) by truck (02). The middle part is a US state or DC (50 states plus DC);
+// it is usually the state of the first pickup. Codes for other countries are not supported yet, because
+// state and country letters collide (DE is Delaware, CA is California). This file is the only definition: the API validates against it,
 // the database stores the values as text with a format check, and the web app decodes codes from it.
 //
 // The letters follow US trade terms (ISO tank, tanker, dry van, intermodal, air freight). The product
@@ -74,13 +76,74 @@ export function isTransportMode(value: unknown): value is TransportMode {
   return typeof value === "string" && (TRANSPORT_MODES as readonly string[]).includes(value);
 }
 
-/** Two letters, two letters, two digits. Whether the middle part is a real country is not checked. */
+/** Two letters, two letters, two digits. The middle part must also be a US state (checked when reading). */
 export const FREIGHT_CODE_PATTERN = /^[A-Z]{2}[A-Z]{2}\d{2}$/;
+
+/** The 50 US states and DC, by their postal letters. */
+export const US_STATES = {
+  AL: "Alabama",
+  AK: "Alaska",
+  AZ: "Arizona",
+  AR: "Arkansas",
+  CA: "California",
+  CO: "Colorado",
+  CT: "Connecticut",
+  DE: "Delaware",
+  DC: "District of Columbia",
+  FL: "Florida",
+  GA: "Georgia",
+  HI: "Hawaii",
+  ID: "Idaho",
+  IL: "Illinois",
+  IN: "Indiana",
+  IA: "Iowa",
+  KS: "Kansas",
+  KY: "Kentucky",
+  LA: "Louisiana",
+  ME: "Maine",
+  MD: "Maryland",
+  MA: "Massachusetts",
+  MI: "Michigan",
+  MN: "Minnesota",
+  MS: "Mississippi",
+  MO: "Missouri",
+  MT: "Montana",
+  NE: "Nebraska",
+  NV: "Nevada",
+  NH: "New Hampshire",
+  NJ: "New Jersey",
+  NM: "New Mexico",
+  NY: "New York",
+  NC: "North Carolina",
+  ND: "North Dakota",
+  OH: "Ohio",
+  OK: "Oklahoma",
+  OR: "Oregon",
+  PA: "Pennsylvania",
+  RI: "Rhode Island",
+  SC: "South Carolina",
+  SD: "South Dakota",
+  TN: "Tennessee",
+  TX: "Texas",
+  UT: "Utah",
+  VT: "Vermont",
+  VA: "Virginia",
+  WA: "Washington",
+  WV: "West Virginia",
+  WI: "Wisconsin",
+  WY: "Wyoming",
+} as const;
+
+export type UsStateCode = keyof typeof US_STATES;
+
+export function isUsState(value: unknown): value is UsStateCode {
+  return typeof value === "string" && Object.hasOwn(US_STATES, value);
+}
 
 export interface FreightCodeParts {
   equipment: EquipmentType;
-  /** Two letters, upper case (ISO 3166-1 alpha-2 style). */
-  country: string;
+  /** US state or DC, two letters, upper case. */
+  state: string;
   mode: TransportMode;
 }
 
@@ -91,18 +154,28 @@ export function equipmentAllowsMode(equipment: EquipmentType, mode: TransportMod
   return EQUIPMENT_MODES[equipment].includes(mode);
 }
 
-/** Reads a freight code such as ITUS02. Upper and lower case and surrounding spaces are accepted. */
+/** Reads a freight code such as ITTX02. Upper and lower case and surrounding spaces are accepted. */
 export function parseFreightCode(text: string): FreightCodeResult {
   const code = text.trim().toUpperCase();
   if (!FREIGHT_CODE_PATTERN.test(code)) {
     return {
       ok: false,
       reason:
-        "A freight code has 2 letters for the equipment, 2 for the country and 2 digits for the mode, like ITUS02.",
+        "A freight code has 2 letters for the equipment, 2 for the US state and 2 digits for the mode, like ITTX02.",
     };
   }
   const equipmentCode = code.slice(0, 2);
+  const state = code.slice(2, 4);
   const modeCode = code.slice(4);
+  if (!isUsState(state)) {
+    return {
+      ok: false,
+      reason:
+        state === "US"
+          ? "US is not a state. Use the letters of the state, for example TX."
+          : `${state} is not a US state or DC. Use the state letters, for example TX.`,
+    };
+  }
   const equipment =
     EQUIPMENT_TYPES.find((type) => EQUIPMENT_CODES[type] === equipmentCode) ??
     EQUIPMENT_ALIASES[equipmentCode];
@@ -115,39 +188,25 @@ export function parseFreightCode(text: string): FreightCodeResult {
       reason: `${EQUIPMENT_LABELS[equipment]} cannot travel by ${TRANSPORT_MODE_LABELS[mode].toLowerCase()}.`,
     };
   }
-  return { ok: true, equipment, country: code.slice(2, 4), mode };
+  return { ok: true, equipment, state, mode };
 }
 
-/** Builds the code from its parts, or undefined when the country is not two letters. */
+/** Builds the code from its parts, or undefined when the state is not a US state or DC. */
 export function composeFreightCode(
   equipment: EquipmentType,
-  country: string,
+  state: string,
   mode: TransportMode,
 ): string | undefined {
-  const upper = country.trim().toUpperCase();
-  if (!/^[A-Z]{2}$/.test(upper)) return undefined;
+  const upper = state.trim().toUpperCase();
+  if (!isUsState(upper)) return undefined;
   return `${EQUIPMENT_CODES[equipment]}${upper}${MODE_CODES[mode]}`;
 }
 
-const regionNames = (() => {
-  try {
-    return new Intl.DisplayNames(["en"], { type: "region" });
-  } catch {
-    return undefined;
-  }
-})();
-
-/** "ISO tank container, Germany, truck (road)" for a valid code; undefined for an invalid one. */
+/** "ISO tank container, Texas, truck (road)" for a valid code; undefined for an invalid one. */
 export function describeFreightCode(text: string): string | undefined {
   const parsed = parseFreightCode(text);
   if (!parsed.ok) return undefined;
-  let country = parsed.country;
-  try {
-    country = regionNames?.of(parsed.country) ?? parsed.country;
-  } catch {
-    // an unknown region code: show it as typed
-  }
-  return `${EQUIPMENT_LABELS[parsed.equipment]}, ${country}, ${TRANSPORT_MODE_LABELS[parsed.mode].toLowerCase()}`;
+  return `${EQUIPMENT_LABELS[parsed.equipment]}, ${US_STATES[parsed.state as UsStateCode]}, ${TRANSPORT_MODE_LABELS[parsed.mode].toLowerCase()}`;
 }
 
 export interface FreightFields {
@@ -191,7 +250,7 @@ export function resolveFreight(fields: FreightFields): FreightResolution {
       equipment = parsed.equipment;
       transportMode = parsed.mode;
       // Stored in the current spelling, whatever was typed.
-      freightCode = composeFreightCode(parsed.equipment, parsed.country, parsed.mode) ?? null;
+      freightCode = composeFreightCode(parsed.equipment, parsed.state, parsed.mode) ?? null;
     }
   } else if (
     equipment !== null &&

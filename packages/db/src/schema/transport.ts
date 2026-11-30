@@ -75,7 +75,7 @@ export const transport = pgTable(
     /** How the freight moves (ADR 0025). Values mirror EQUIPMENT_TYPES and TRANSPORT_MODES in packages/shared. */
     equipment: text("equipment"),
     transportMode: text("transport_mode"),
-    /** A code such as ITUS02: equipment, country and mode. Optional; equipment and mode follow it. */
+    /** A code such as ITTX02: equipment, country and mode. Optional; equipment and mode follow it. */
     freightCode: text("freight_code"),
     createdByUserId: uuid("created_by_user_id")
       .notNull()

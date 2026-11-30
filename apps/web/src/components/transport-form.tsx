@@ -27,6 +27,8 @@ import { Wizard, type Requirement } from "./wizard";
 export interface Option {
   id: string;
   label: string;
+  /** For locations: the state, used to suggest the state letters of a freight code. */
+  state?: string;
 }
 
 const MAX_STOPS = 20;
@@ -91,7 +93,18 @@ export function TransportForm({
   const parsedCode = freightCode === "" ? undefined : parseFreightCode(freightCode);
   const modeChoices = isEquipmentType(equipment) ? EQUIPMENT_MODES[equipment] : TRANSPORT_MODES;
 
-  // A code decides equipment and mode. Changing either by hand keeps the country and rebuilds the code.
+  // The state of the first pickup is the usual middle part of the code: offer it when it is missing or differs.
+  const pickupState = locations
+    .find((place) => place.id === stops[0]?.locationId)
+    ?.state?.toUpperCase();
+  const modeValue = TRANSPORT_MODES.find((item) => item === mode);
+  const suggestedCode =
+    isEquipmentType(equipment) && modeValue !== undefined && pickupState !== undefined
+      ? composeFreightCode(equipment, pickupState, modeValue)
+      : undefined;
+  const showSuggestion = suggestedCode !== undefined && suggestedCode !== freightCode.toUpperCase();
+
+  // A code decides equipment and mode. Changing either by hand keeps the state and rebuilds the code.
   const onCode = (value: string) => {
     const upper = value.toUpperCase();
     setFreightCode(upper);
@@ -119,7 +132,7 @@ export function TransportForm({
       isEquipmentType(nextEquipment) && TRANSPORT_MODES.some((item) => item === nextMode)
         ? composeFreightCode(
             nextEquipment,
-            current.country,
+            current.state,
             TRANSPORT_MODES.find((item) => item === nextMode) ?? "road",
           )
         : undefined;
@@ -241,7 +254,7 @@ export function TransportForm({
         }
         hint={
           describeFreightCode(freightCode) ??
-          "Equipment, country and mode in one code, for example ITUS02. It fills the two fields below."
+          "Equipment, US state and mode in one code, for example ITTX02 (ISO tank, Texas, truck). It fills the two fields below."
         }
       >
         <Input
@@ -252,11 +265,24 @@ export function TransportForm({
           onChange={(event) => onCode(event.target.value)}
           autoComplete="off"
           className="font-mono uppercase"
-          placeholder="ITUS02"
+          placeholder="ITTX02"
           aria-invalid={invalid("freightCode") ?? (parsedCode && !parsedCode.ok ? true : undefined)}
           aria-describedby="freightCode-message"
         />
       </Field>
+      {showSuggestion ? (
+        <p className="text-sm">
+          The first pickup is in {pickupState}.{" "}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setFreightCode(suggestedCode)}
+          >
+            Use {suggestedCode}
+          </Button>
+        </p>
+      ) : null}
       <div className="grid gap-5 sm:grid-cols-2">
         <Field id="equipment" label="Equipment" optional error={errors["equipment"]}>
           <NativeSelect
