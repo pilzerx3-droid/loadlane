@@ -24,14 +24,17 @@ export function newApiKey(): string {
 function summaryOf(row: Row): KeySummary {
   const revokedAt = row["revoked_at"] as Date | null;
   const lastUsed = row["last_used_at"] as Date | null;
+  const expiresAt = row["expires_at"] as Date | null;
   return {
     id: row["id"] as string,
     name: row["name"] as string,
     prefix: row["key_prefix"] as string,
     scopes: row["scopes"] as KeySummary["scopes"],
-    state: revokedAt ? "revoked" : "active",
+    // The database decides what "expired" means, so the clock of this server never matters.
+    state: revokedAt ? "revoked" : row["expired"] === true ? "expired" : "active",
     createdAt: (row["created_at"] as Date).toISOString(),
     lastUsedAt: lastUsed ? lastUsed.toISOString() : null,
+    expiresAt: expiresAt ? expiresAt.toISOString() : null,
     revokedAt: revokedAt ? revokedAt.toISOString() : null,
     createdBy: {
       id: row["created_by_user_id"] as string,
@@ -41,6 +44,7 @@ function summaryOf(row: Row): KeySummary {
 }
 
 const SELECT = `SELECT k.id, k.name, k.key_prefix, k.scopes, k.created_at, k.last_used_at, k.revoked_at,
+  k.expires_at, (k.expires_at IS NOT NULL AND k.expires_at <= now()) AS expired,
   k.created_by_user_id, u.display_name FROM api_key k JOIN app_user u ON u.id = k.created_by_user_id`;
 
 /** Staff side of API keys: create (shown once), list, revoke. Keys are never edited. */
@@ -51,8 +55,9 @@ export class ApiKeyService {
     const key = newApiKey();
     return withTenant(this.pool, this.tenant(context), async ({ client }) => {
       const inserted = await client.query<Row>(
-        `INSERT INTO api_key (organization_id, name, key_prefix, key_hash, scopes, created_by_user_id)
-         VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+        `INSERT INTO api_key (organization_id, name, key_prefix, key_hash, scopes, created_by_user_id, expires_at)
+         VALUES ($1, $2, $3, $4, $5, $6, CASE WHEN $7::int IS NULL THEN NULL ELSE now() + make_interval(days => $7::int) END)
+         RETURNING id`,
         [
           context.organizationId,
           input.name,
@@ -60,12 +65,14 @@ export class ApiKeyService {
           hashCapabilityToken(key),
           input.scopes,
           context.userId,
+          input.expiresInDays ?? null,
         ],
       );
       const id = (inserted.rows[0] as Row)["id"] as string;
       await this.audit(client, context, "api_key.created", id, {
         name: input.name,
         scopes: input.scopes,
+        expiresInDays: input.expiresInDays ?? null,
       });
       const row = await client.query<Row>(`${SELECT} WHERE k.id = $1`, [id]);
       return { ...summaryOf(row.rows[0] ?? {}), key };

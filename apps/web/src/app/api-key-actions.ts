@@ -40,7 +40,17 @@ export async function createApiKeyAction(
     .filter((value): value is string => typeof value === "string");
   if (name === "" || scopes.length === 0) return { message: MESSAGES.invalid };
   const { deps, sessionId } = await currentSession();
-  const result = await createApiKey(sessionId, name, scopes, deps);
+  // "never" (or anything unexpected) means no expiry; the API checks the range.
+  const expiryValue = formData.get("expiresInDays");
+  const expiry = typeof expiryValue === "string" ? Number.parseInt(expiryValue, 10) : Number.NaN;
+  const result = await createApiKey(
+    sessionId,
+    name,
+    scopes,
+    deps,
+    fetch,
+    Number.isFinite(expiry) ? expiry : undefined,
+  );
   if (result.status === "signed_out") redirect("/");
   if (result.status === "created") return { key: result.key };
   return { message: MESSAGES[result.status] };

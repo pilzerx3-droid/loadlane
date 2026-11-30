@@ -14,9 +14,10 @@ export const keySummarySchema = z.object({
   name: z.string(),
   prefix: z.string(),
   scopes: z.array(z.string()),
-  state: z.enum(["active", "revoked"]),
+  state: z.enum(["active", "expired", "revoked"]),
   createdAt: z.string(),
   lastUsedAt: z.string().nullable(),
+  expiresAt: z.string().nullable(),
   revokedAt: z.string().nullable(),
   createdBy: z.object({ id: z.string(), displayName: z.string() }),
 });
@@ -35,6 +36,7 @@ export async function createApiKey(
   scopes: string[],
   deps: AuthDeps,
   fetchFn: typeof fetch = fetch,
+  expiresInDays?: number,
 ): Promise<CreateKeyResult> {
   const session = await loadSession(sessionId, deps);
   if (!sessionId || !session) return { status: "signed_out" };
@@ -44,7 +46,7 @@ export async function createApiKey(
     accessToken: session.accessToken,
     organizationId: session.activeOrganizationId,
     path: "/v1/api-keys",
-    json: { name, scopes },
+    json: expiresInDays === undefined ? { name, scopes } : { name, scopes, expiresInDays },
     schema: createdKeySchema,
     fetchFn,
   });

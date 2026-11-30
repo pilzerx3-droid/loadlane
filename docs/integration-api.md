@@ -11,7 +11,7 @@ An administrator creates a key under **Integrations** (or `POST /v1/api-keys`) a
 | `lookup:read`     | list customers, carriers and locations (ids and names) |
 | `transport:write` | create transports                                      |
 
-The key (`ll_live_...`) is shown **once**. Loadlane stores only a hash. Send it in the header `X-Api-Key`, never in a URL. A revoked or unknown key gets `401 invalid_api_key`; a key without the needed scope gets `403 scope_missing`. A key acts for its organization, not for a person: transports it creates are recorded with source `integration` in the history and `api_key` in the audit log.
+The key (`ll_live_...`) is shown **once**. Loadlane stores only a hash. Send it in the header `X-Api-Key`, never in a URL. A key can have an expiry date (set when it is created, up to two years). A revoked, expired or unknown key gets `401 invalid_api_key`; a key without the needed scope gets `403 scope_missing`. A key acts for its organization, not for a person: transports it creates are recorded with source `integration` in the history and `api_key` in the audit log.
 
 ## Look up ids
 

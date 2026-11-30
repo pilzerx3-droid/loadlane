@@ -14,4 +14,5 @@ Status: Accepted. Builds on ADR 0009 (integration layer).
 ## Consequences
 
 - Any ERP, TMS or middleware that can send JSON can create transports today; retries are safe.
-- Not yet: webhooks (outbox), updates and status changes through the API, per-key rate limits, key expiry dates.
+- Not yet: webhooks (outbox), updates and status changes through the API, per-key rate limits.
+- Expiry (added later): a key may carry `expires_at` (`expiresInDays` 1 to 730 when creating; the web form defaults to one year). An expired key is refused exactly like an unknown or revoked one and listed as `expired`; the database clock decides. Keys without a date still never expire.

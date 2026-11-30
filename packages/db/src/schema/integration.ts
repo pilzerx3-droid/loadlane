@@ -34,6 +34,8 @@ export const apiKey = pgTable(
       .references(() => appUser.id),
     createdAt: createdAtColumn(),
     lastUsedAt: timestamp("last_used_at", { withTimezone: true, mode: "date" }),
+    /** After this moment the key is refused like a revoked one. Empty means it never expires. */
+    expiresAt: timestamp("expires_at", { withTimezone: true, mode: "date" }),
     revokedAt: timestamp("revoked_at", { withTimezone: true, mode: "date" }),
     revokedByUserId: uuid("revoked_by_user_id").references(() => appUser.id),
   },

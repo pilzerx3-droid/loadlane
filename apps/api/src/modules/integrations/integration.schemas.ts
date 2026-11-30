@@ -15,6 +15,15 @@ export const createKeySchema = z.strictObject({
     .min(1)
     .max(API_KEY_SCOPES.length)
     .describe("lookup:read lists master data ids; transport:write creates transports"),
+  expiresInDays: z
+    .number()
+    .int()
+    .min(1)
+    .max(730)
+    .optional()
+    .describe(
+      "The key stops working this many days from now. Leave out for a key that never expires.",
+    ),
 });
 
 export const keySummarySchema = z.object({
@@ -22,9 +31,10 @@ export const keySummarySchema = z.object({
   name: z.string(),
   prefix: z.string().describe("The first characters of the key, to recognize it. Not secret."),
   scopes: z.array(z.enum(API_KEY_SCOPES)),
-  state: z.enum(["active", "revoked"]),
+  state: z.enum(["active", "expired", "revoked"]),
   createdAt: z.iso.datetime(),
   lastUsedAt: z.iso.datetime().nullable(),
+  expiresAt: z.iso.datetime().nullable(),
   revokedAt: z.iso.datetime().nullable(),
   createdBy: z.object({ id: z.uuid(), displayName: z.string() }),
 });

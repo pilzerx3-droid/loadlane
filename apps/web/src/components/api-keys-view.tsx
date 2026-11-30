@@ -2,7 +2,7 @@
 
 import { useActionState } from "react";
 import { formatInZone } from "@loadlane/shared";
-import { Button, Card, CardHeader, CardTitle, Input } from "@loadlane/ui";
+import { Button, Card, CardHeader, CardTitle, Input, NativeSelect } from "@loadlane/ui";
 import {
   createApiKeyAction,
   revokeApiKeyAction,
@@ -57,6 +57,21 @@ export function ApiKeysView({ keys, timeZone }: { keys: KeySummary[]; timeZone: 
               </label>
             ))}
           </fieldset>
+          <div>
+            <label htmlFor="key-expiry" className="mb-1 block text-[13px] font-semibold">
+              Valid for
+            </label>
+            <NativeSelect id="key-expiry" name="expiresInDays" defaultValue="365">
+              <option value="90">90 days</option>
+              <option value="365">1 year</option>
+              <option value="730">2 years</option>
+              <option value="never">No expiry</option>
+            </NativeSelect>
+            <p className="mt-1 text-xs text-muted-foreground">
+              A key that expires limits the damage if it ever leaks. Create a new key before the old
+              one runs out.
+            </p>
+          </div>
           <Button type="submit" variant="solid" disabled={pending}>
             {pending ? "Creating…" : "Create key"}
           </Button>
@@ -81,6 +96,7 @@ export function ApiKeysView({ keys, timeZone }: { keys: KeySummary[]; timeZone: 
                     {key.name}{" "}
                     <span className="font-mono text-muted-foreground">{key.prefix}…</span>
                     {key.state === "revoked" ? " · revoked" : ""}
+                    {key.state === "expired" ? " · expired" : ""}
                   </p>
                   <p className="text-muted-foreground">
                     {key.scopes.join(", ")} · created {formatInZone(key.createdAt, timeZone)} by{" "}
@@ -88,9 +104,12 @@ export function ApiKeysView({ keys, timeZone }: { keys: KeySummary[]; timeZone: 
                     {key.lastUsedAt
                       ? `last used ${formatInZone(key.lastUsedAt, timeZone)}`
                       : "never used"}
+                    {key.expiresAt
+                      ? ` · ${key.state === "expired" ? "expired" : "expires"} ${formatInZone(key.expiresAt, timeZone)}`
+                      : " · does not expire"}
                   </p>
                 </div>
-                {key.state === "active" ? (
+                {key.state !== "revoked" ? (
                   <form action={revokeApiKeyAction.bind(null, key.id)}>
                     <Button type="submit" variant="ghost" size="sm">
                       Revoke

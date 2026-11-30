@@ -123,6 +123,46 @@ describe("API keys", () => {
     expect(JSON.stringify(audit)).not.toContain(secret);
   });
 
+  it("lets a key expire: it works until its date, then is refused like an unknown key and shown as expired", async () => {
+    const w = await workspace();
+    const response = await api.call("/v1/api-keys", {
+      ...w.as,
+      json: { name: "Short", scopes: ["lookup:read"], expiresInDays: 30 },
+    });
+    expect(response.status).toBe(201);
+    const made = await body(response);
+    const secret = String(made["key"]);
+    expect(made).toMatchObject({ state: "active" });
+    const days =
+      (new Date(String(made["expiresAt"])).getTime() - Date.now()) / (24 * 60 * 60 * 1000);
+    expect(days).toBeGreaterThan(29.9);
+    expect(days).toBeLessThan(30.1);
+    expect((await partner(secret, "lookups/customers")).status).toBe(200);
+
+    await api.ownerRows(
+      "UPDATE api_key SET expires_at = now() - interval '1 minute' WHERE id = $1",
+      [made["id"]],
+    );
+    const refused = await partner(secret, "lookups/customers");
+    expect(refused.status).toBe(401);
+    expect((await body(refused))["code"]).toBe("invalid_api_key");
+    const listed = (await body(await api.call("/v1/api-keys", w.as)))["items"] as Json[];
+    expect(listed.find((item) => item["id"] === made["id"])).toMatchObject({ state: "expired" });
+
+    // a key without a date never expires, and a nonsense number is refused
+    const forever = await body(
+      await api.call("/v1/api-keys", { ...w.as, json: { name: "Open", scopes: ["lookup:read"] } }),
+    );
+    expect(forever["expiresAt"]).toBeNull();
+    for (const expiresInDays of [0, 731, 1.5]) {
+      const bad = await api.call("/v1/api-keys", {
+        ...w.as,
+        json: { name: "Bad", scopes: ["lookup:read"], expiresInDays },
+      });
+      expect(bad.status).toBe(400);
+    }
+  });
+
   it("is for administrators only and validates the scopes", async () => {
     const w = await workspace();
     for (const role of ["dispatcher", "sales", "carrier_user"]) {

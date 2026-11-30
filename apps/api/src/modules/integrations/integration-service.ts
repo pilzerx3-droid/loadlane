@@ -65,12 +65,15 @@ export class IntegrationService {
       { apiKeyHash: hashCapabilityToken(key) },
       async ({ client }) => {
         const result = await client.query<Row>(
-          "SELECT id, organization_id, created_by_user_id, scopes, revoked_at FROM api_key",
+          `SELECT id, organization_id, created_by_user_id, scopes, revoked_at,
+                  (expires_at IS NOT NULL AND expires_at <= now()) AS expired
+           FROM api_key`,
         );
         return result.rows[0];
       },
     );
-    if (!found || found["revoked_at"]) throw this.unauthorized();
+    // Unknown, revoked and expired keys all get the same answer.
+    if (!found || found["revoked_at"] || found["expired"] === true) throw this.unauthorized();
     if (!(found["scopes"] as string[]).includes(scope)) {
       throw new ForbiddenException({
         statusCode: 403,
