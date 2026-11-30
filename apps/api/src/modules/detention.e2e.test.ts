@@ -4,12 +4,25 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { MemoryMailProvider } from "../platform/mail.ts";
 import { MemoryObjectStorage } from "../platform/object-storage.ts";
 import { startTestApi, type TestApi } from "../testing/harness.ts";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
 import {
   DETENTION_AUTOMATION_SERVICE,
   DETENTION_NOTICE_SERVICE,
+  DETENTION_TELEMATICS_SERVICE,
   type DetentionAutomationService,
   type DetentionNoticeService,
+  type DetentionTelematicsService,
 } from "./detention/index.ts";
+
+// A local stand-in for the Samsara API (MOCK): serves the pages a test puts in `feed`, keyed by cursor.
+const samsara = {
+  token: "samsara-test-token-123",
+  feed: new Map<string, unknown>(),
+  calls: [] as string[],
+  server: undefined as Server | undefined,
+  url: "",
+};
 
 let api: TestApi;
 // Same application with the real default limit (30 minutes) for dating driver taps back.
@@ -17,11 +30,34 @@ let strictApi: TestApi;
 const mail = new MemoryMailProvider(); // MOCK: nothing leaves the process
 
 beforeAll(async () => {
+  const stub = createServer((request, response) => {
+    response.setHeader("content-type", "application/json");
+    if (request.headers.authorization !== `Bearer ${samsara.token}`) {
+      response.statusCode = 401;
+      response.end("{}");
+      return;
+    }
+    const after = new URL(request.url ?? "", "http://stub").searchParams.get("after") ?? "";
+    samsara.calls.push(after);
+    response.end(
+      JSON.stringify(
+        samsara.feed.get(after) ?? {
+          data: [],
+          pagination: { endCursor: after, hasNextPage: false },
+        },
+      ),
+    );
+  });
+  samsara.server = stub;
+  await new Promise<void>((done) => stub.listen(0, "127.0.0.1", done));
+  samsara.url = `http://127.0.0.1:${(stub.address() as AddressInfo).port}`;
   // Most tests record driver events hours in the past, so the main app allows 12 hours.
   api = await startTestApi({
     storage: new MemoryObjectStorage(),
     mail,
     driverMaxBackdateMinutes: 720,
+    webhook: { key: Buffer.alloc(32, 7), allowPrivate: false },
+    samsaraBaseUrl: samsara.url,
   }); // MOCK storage for tests
   strictApi = await startTestApi({ storage: new MemoryObjectStorage(), mail });
 });
@@ -29,6 +65,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await api.close();
   await strictApi.close();
+  samsara.server?.close();
 });
 
 type Json = Record<string, unknown>;
@@ -943,6 +980,181 @@ describe("the truck's own unit as evidence (ADR 0029)", () => {
     const arrived = ((await stopOf(s))["evidence"] as Json[])[0] as Json;
     expect(arrived["level"]).toBe("weak");
     expect((arrived["reasons"] as string[]).join(" ")).toContain("truck's own unit");
+  });
+});
+
+describe("reading the telematics provider directly (ADR 0029, stage 2)", () => {
+  const INSIDE = { latitude: 32.7768, longitude: -96.797 };
+  const at = (secondsAgo: number) => new Date(Date.now() - secondsAgo * 1000).toISOString();
+  const page = (
+    vehicles: { id: string; times: number[] }[],
+    endCursor: string,
+    hasNextPage: boolean,
+  ) => ({
+    data: vehicles.map((vehicle) => ({
+      id: vehicle.id,
+      name: vehicle.id,
+      locations: vehicle.times.map((secondsAgo) => ({ time: at(secondsAgo), ...INSIDE })),
+    })),
+    pagination: { endCursor, hasNextPage },
+  });
+  const connect = (s: Scenario, token = samsara.token) =>
+    api.call("/v1/detention/telematics", { ...s.as, method: "PUT", json: { region: "us", token } });
+  const poll = async (s: Scenario) =>
+    body(await api.call("/v1/detention/telematics/poll", { ...s.as, json: {} }));
+  async function truck(s: Scenario, externalId: string) {
+    const created = await api.call("/v1/detention/vehicles", {
+      ...s.as,
+      json: { name: "Truck 7", provider: "samsara", externalId },
+    });
+    return String((await body(created))["id"]);
+  }
+  const stopOf = async (s: Scenario) =>
+    body(await api.call(`/v1/detention/stops/${s.pickupStopId}`, s.as));
+
+  it("stores the token encrypted and never shows it, and needs detention:manage", async () => {
+    const s = await scenario();
+    expect(await body(await api.call("/v1/detention/telematics", s.as))).toMatchObject({
+      connected: false,
+    });
+    const noToken = await api.call("/v1/detention/telematics", {
+      ...s.as,
+      method: "PUT",
+      json: { region: "us" },
+    });
+    expect(noToken.status).toBe(404);
+    const saved = await connect(s);
+    expect(saved.status).toBe(200);
+    const status = await body(saved);
+    expect(status).toMatchObject({
+      connected: true,
+      region: "us",
+      enabled: true,
+      provider: "samsara",
+    });
+    expect(JSON.stringify(status)).not.toContain(samsara.token);
+    const stored = await api.ownerRows(
+      "SELECT token_encrypted FROM telematics_connection WHERE organization_id = $1",
+      [s.organizationId],
+    );
+    expect(String(stored[0]?.["token_encrypted"])).not.toContain(samsara.token);
+    const audit = await body(await api.call("/v1/audit?entityType=organization", s.as));
+    expect(JSON.stringify(audit)).not.toContain(samsara.token);
+
+    const sales = await scenario({ roles: ["sales"] });
+    const denied = await api.call("/v1/detention/telematics", {
+      ...sales.asRole,
+      method: "PUT",
+      json: { region: "us", token: samsara.token },
+    });
+    expect(denied.status).toBe(403);
+    const bad = await api.call("/v1/detention/telematics", {
+      ...s.as,
+      method: "PUT",
+      json: { region: "mars", token: samsara.token },
+    });
+    expect(bad.status).toBe(400);
+  });
+
+  it("reads pages after the cursor, stores only registered trucks at most once a minute, and ignores the rest", async () => {
+    const s = await scenario();
+    await truck(s, "veh-1");
+    await connect(s);
+    samsara.feed.clear();
+    samsara.calls.length = 0;
+    samsara.feed.set(
+      "",
+      page(
+        [
+          { id: "veh-1", times: [600, 590, 480] },
+          { id: "someone-elses", times: [60] },
+        ],
+        "c1",
+        true,
+      ),
+    );
+    samsara.feed.set("c1", page([{ id: "veh-1", times: [300] }], "c2", false));
+    const first = await poll(s);
+    expect(first).toMatchObject({ fetched: 5, stored: 3, ignored: 1, error: null });
+    expect(samsara.calls).toEqual(["", "c1"]);
+    const vehicles = (await body(await api.call("/v1/detention/vehicles", s.as)))[
+      "items"
+    ] as Json[];
+    expect(vehicles[0]).toMatchObject({ positionCount: 3 });
+
+    // the next read continues after the last cursor and repeats nothing
+    samsara.calls.length = 0;
+    samsara.feed.set("c2", page([{ id: "veh-1", times: [120] }], "c3", false));
+    const second = await poll(s);
+    expect(second).toMatchObject({ fetched: 1, stored: 1, error: null });
+    expect(samsara.calls).toEqual(["c2"]);
+    const status = await body(await api.call("/v1/detention/telematics", s.as));
+    expect(status["lastPolledAt"]).not.toBeNull();
+  });
+
+  it("says plainly when the provider refuses the token, and carries on once it is fixed", async () => {
+    const s = await scenario();
+    await truck(s, "veh-2");
+    await connect(s, "a-token-the-provider-refuses");
+    const result = await poll(s);
+    expect(result).toMatchObject({ stored: 0 });
+    expect(String(result["error"])).toContain("refused the token");
+    const status = await body(await api.call("/v1/detention/telematics", s.as));
+    expect(String(status["lastError"])).toContain("refused the token");
+    // a fixed token starts the feed again and clears the error
+    await connect(s);
+    samsara.feed.clear();
+    samsara.feed.set("", page([{ id: "veh-2", times: [30] }], "d1", false));
+    expect(await poll(s)).toMatchObject({ stored: 1, error: null });
+    const none = await scenario();
+    expect(String((await poll(none))["error"])).toContain("No active connection");
+  });
+
+  it("lets a prompt tap without a position of its own become strong when the provider's unit agrees", async () => {
+    const s = await scenario();
+    const vehicleId = await truck(s, "veh-3");
+    await connect(s);
+    samsara.feed.clear();
+    samsara.feed.set("", page([{ id: "veh-3", times: [200, 20] }], "e1", false));
+    await poll(s);
+    await api.call(`/v1/detention/transports/${s.transportId}/vehicle`, {
+      ...s.as,
+      method: "PUT",
+      json: { vehicleId },
+    });
+    // the driver taps the button: no position comes with it
+    expect((await press(s, "arrived", new Date().toISOString())).status).toBe(200);
+    const arrived = ((await stopOf(s))["evidence"] as Json[])[0] as Json;
+    expect(arrived["level"]).toBe("strong");
+    expect((arrived["reasons"] as string[]).join(" ")).toContain("collected by Loadlane directly");
+  });
+
+  it("runs by itself for every organization with an enabled connection, and not when switched off", async () => {
+    const s = await scenario();
+    await truck(s, "veh-4");
+    await connect(s);
+    samsara.feed.clear();
+    samsara.feed.set("", page([{ id: "veh-4", times: [45] }], "f1", false));
+    const telematics = api.app.get<DetentionTelematicsService>(DETENTION_TELEMATICS_SERVICE, {
+      strict: false,
+    });
+    const run = await telematics.runOnce();
+    expect(run.stored).toBeGreaterThanOrEqual(1);
+    const vehicles = (await body(await api.call("/v1/detention/vehicles", s.as)))[
+      "items"
+    ] as Json[];
+    expect(vehicles[0]).toMatchObject({ positionCount: 1 });
+    // switched off: nothing is read for this organization
+    await api.call("/v1/detention/telematics", {
+      ...s.as,
+      method: "PUT",
+      json: { region: "us", enabled: false },
+    });
+    samsara.calls.length = 0;
+    samsara.feed.set("f1", page([{ id: "veh-4", times: [10] }], "f2", false));
+    await telematics.runOnce(new Date(Date.now() + 60_000));
+    const after = (await body(await api.call("/v1/detention/vehicles", s.as)))["items"] as Json[];
+    expect(after[0]).toMatchObject({ positionCount: 1 });
   });
 });
 

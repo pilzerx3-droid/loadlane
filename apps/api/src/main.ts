@@ -6,7 +6,9 @@ import { ALERT_MAIL_SERVICE, type AlertMailService } from "./modules/notificatio
 import {
   DETENTION_AUTOMATION_SERVICE,
   DETENTION_NOTICE_SERVICE,
+  DETENTION_TELEMATICS_SERVICE,
   type DetentionAutomationService,
+  type DetentionTelematicsService,
   type DetentionNoticeService,
 } from "./modules/detention/index.ts";
 import { RedisThrottlerStorage } from "./platform/redis-throttler-storage.ts";
@@ -112,6 +114,30 @@ if (config.mail) {
         running = false;
       });
   }, 60_000);
+  timer.unref();
+}
+
+// Truck positions from the carriers' telematics providers (ADR 0029, stage 2). Needs the encryption key.
+if (config.webhookKey) {
+  const telematics = app.get<DetentionTelematicsService>(DETENTION_TELEMATICS_SERVICE, {
+    strict: false,
+  });
+  let running = false;
+  const timer = setInterval(() => {
+    if (running) return;
+    running = true;
+    telematics
+      .runOnce()
+      .catch((error: unknown) => {
+        console.error(
+          "Telematics run failed:",
+          error instanceof Error ? error.message : String(error),
+        );
+      })
+      .finally(() => {
+        running = false;
+      });
+  }, 15_000);
   timer.unref();
 }
 

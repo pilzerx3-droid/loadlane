@@ -44,7 +44,12 @@ export interface EvidenceEvent {
 /** A position the server received (not made up later): device time and server time are both known. */
 export interface TrailPoint {
   /** Where the reading came from. Default: the driver's phone. */
-  origin?: "driver_phone" | "carrier_telematics";
+  /**
+   * driver_phone: the driver's phone. carrier_telematics: the truck's unit, but sent by the carrier's own
+   * system. provider_telematics: the truck's unit, collected by Loadlane directly from the telematics
+   * provider with the carrier's token, so the carrier is not in the data path.
+   */
+  origin?: "driver_phone" | "carrier_telematics" | "provider_telematics";
   latitude: number;
   longitude: number;
   accuracyM: number | null;
@@ -64,13 +69,19 @@ const ms = (iso: string): number => new Date(iso).getTime();
 
 /** Positions the server can rely on for timing: the device clock and the server clock agree. */
 export function trustedTrail(trail: readonly TrailPoint[]): TrailPoint[] {
-  return trail.filter(
-    (point) =>
+  return trail.filter((point) => {
+    // A provider's own timestamp does not depend on when we asked for it (a backlog after an outage is
+    // still true), so only a position from the future is refused.
+    if (point.origin === "provider_telematics") {
+      return ms(point.recordedAt) <= ms(point.receivedAt) + TRAIL_CLOCK_AGREEMENT_MS;
+    }
+    return (
       Math.abs(ms(point.receivedAt) - ms(point.recordedAt)) <=
       (point.origin === "carrier_telematics"
         ? TELEMATICS_CLOCK_AGREEMENT_MS
-        : TRAIL_CLOCK_AGREEMENT_MS),
-  );
+        : TRAIL_CLOCK_AGREEMENT_MS)
+    );
+  });
 }
 
 /** True when two consecutive positions imply a speed no truck can drive. */
@@ -156,6 +167,7 @@ export function assessEvidence(
 
   // Positions the server received around the event, independent of the button the driver pressed.
   let corroborated = false;
+  let providerCorroborated = false;
   if (facility) {
     const eventTime = ms(event.occurredAt);
     const near = trustedTrail(trail).filter(
@@ -165,21 +177,27 @@ export function assessEvidence(
       const matching = near.filter(
         (point) => geofenceState(facility, point, point.accuracyM) === expected,
       );
-      const fromTruck = (list: readonly TrailPoint[]) =>
-        list.filter((point) => point.origin === "carrier_telematics").length;
+      const count = (list: readonly TrailPoint[], origin: TrailPoint["origin"]) =>
+        list.filter((point) => point.origin === origin).length;
       if (matching.length > 0) {
         corroborated = true;
         good.push(
           `${matching.length} separate position report(s) received around that time agree.`,
         );
-        if (fromTruck(matching) > 0) {
+        if (count(matching, "carrier_telematics") > 0) {
           good.push(
-            `${fromTruck(matching)} of them come from the truck's own unit, supplied by the carrier's system.`,
+            `${count(matching, "carrier_telematics")} of them come from the truck's own unit, supplied by the carrier's system.`,
+          );
+        }
+        if (count(matching, "provider_telematics") > 0) {
+          providerCorroborated = true;
+          good.push(
+            `${count(matching, "provider_telematics")} of them come from the truck's own unit, collected by Loadlane directly from the telematics provider.`,
           );
         }
       } else {
         bad.push("Positions received around that time do NOT agree with this event.");
-        if (fromTruck(near) > 0) {
+        if (count(near, "carrier_telematics") + count(near, "provider_telematics") > 0) {
           bad.push("This includes readings from the truck's own unit.");
         }
       }
@@ -193,7 +211,14 @@ export function assessEvidence(
 
   const impossible = facility ? trailHasImpossibleJump(trail) : false;
   let level: EvidenceLevel;
-  if (delayMs <= PROMPT_REPORT_MS && ownPositionConsistent && corroborated && !impossible) {
+  // Strong needs a prompt report, agreement from other position reports, and either the phone's own
+  // position or the truck's unit as collected by Loadlane itself (not just sent by the carrier).
+  if (
+    delayMs <= PROMPT_REPORT_MS &&
+    (ownPositionConsistent || providerCorroborated) &&
+    corroborated &&
+    !impossible
+  ) {
     level = "strong";
   } else if (
     delayMs <= LATE_REPORT_MS &&

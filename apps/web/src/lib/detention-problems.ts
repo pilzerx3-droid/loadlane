@@ -12,6 +12,9 @@ export const DETENTION_PROBLEMS: Record<string, string> = {
   forbidden: "You do not have permission to do that.",
   module_not_enabled: "Loadlane Detention is not switched on for this organization.",
   validation_failed: "Please check the values you entered.",
+  encryption_not_configured:
+    "This server has no encryption key (WEBHOOK_ENCRYPTION_KEY), so a provider token cannot be stored.",
+  token_required: "Enter the provider token to connect.",
   vehicle_exists: "This vehicle id is already registered for that source system.",
   vehicle_archived: "This truck is archived. Restore it first.",
   invalid: "Choose a truck from the list.",

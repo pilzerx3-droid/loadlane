@@ -189,6 +189,16 @@ export const claimDetailSchema = claimSummarySchema.extend({
 });
 export type ClaimDetail = z.infer<typeof claimDetailSchema>;
 
+export const telematicsStatusSchema = z.object({
+  provider: z.string(),
+  connected: z.boolean(),
+  region: z.enum(["us", "eu", "ca"]).nullable(),
+  enabled: z.boolean(),
+  lastPolledAt: z.string().nullable(),
+  lastError: z.string().nullable(),
+  lastErrorAt: z.string().nullable(),
+});
+
 export const vehicleListSchema = z.object({
   items: z.array(
     z.object({

@@ -230,7 +230,8 @@ export async function loadTrail(client: pg.PoolClient, item: StopContext): Promi
   }));
   // Readings from the truck's own unit, when a truck was named for this transport (ADR 0029).
   const truck = await client.query<Row>(
-    `SELECT p.latitude, p.longitude, p.accuracy_m, p.recorded_at, p.received_at
+    `SELECT p.latitude, p.longitude, p.accuracy_m, p.recorded_at, p.received_at,
+            (p.connection_id IS NOT NULL) AS from_provider
      FROM transport_vehicle tv JOIN telematics_position p ON p.vehicle_id = tv.vehicle_id
      WHERE tv.transport_id = $1 AND p.recorded_at BETWEEN $2 AND $3
      ORDER BY p.recorded_at LIMIT 500`,
@@ -239,7 +240,7 @@ export async function loadTrail(client: pg.PoolClient, item: StopContext): Promi
   return [
     ...phone,
     ...truck.rows.map((row): TrailPoint => ({
-      origin: "carrier_telematics",
+      origin: row["from_provider"] === true ? "provider_telematics" : "carrier_telematics",
       latitude: row["latitude"] as number,
       longitude: row["longitude"] as number,
       accuracyM: (row["accuracy_m"] as number | null) ?? null,

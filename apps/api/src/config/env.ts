@@ -33,6 +33,8 @@ export interface ApiConfig {
   ai?: { apiKey: string; model: string };
   /** How many minutes back a driver may date an arrival or departure (ADR 0028). Default 30. */
   driverMaxBackdateMinutes?: number;
+  /** Replaces the regional Samsara address (tests and staging only). */
+  samsaraBaseUrl?: string;
   /** Key that encrypts webhook signing secrets (ADR 0022). Left out: creating a webhook answers 503. */
   webhookKey?: Buffer;
   /** Development only: allow http and private addresses as webhook targets. */
@@ -59,6 +61,7 @@ export type RuntimeConfig = Pick<ApiConfig, "oidcIssuer" | "oidcAudience"> &
       | "webhookKey"
       | "webhookAllowPrivate"
       | "driverMaxBackdateMinutes"
+      | "samsaraBaseUrl"
     >
   >;
 
@@ -85,6 +88,7 @@ const envSchema = z.object({
   ORS_API_KEY: z.string().min(10).optional(),
   ORS_BASE_URL: z.url().default("https://api.heigit.org"),
   DRIVER_MAX_BACKDATE_MINUTES: z.coerce.number().int().min(1).max(720).default(30),
+  SAMSARA_API_BASE_URL: z.url().optional(),
   ANTHROPIC_API_KEY: z.string().min(10).optional(),
   AI_MODEL: z.string().min(3).default("claude-sonnet-5-5"),
   WEBHOOK_ENCRYPTION_KEY: z.string().optional(),
@@ -146,6 +150,7 @@ export function loadApiConfig(env: Record<string, string | undefined>): ApiConfi
       ? { ai: { apiKey: values.ANTHROPIC_API_KEY, model: values.AI_MODEL } }
       : {}),
     driverMaxBackdateMinutes: values.DRIVER_MAX_BACKDATE_MINUTES,
+    ...(values.SAMSARA_API_BASE_URL ? { samsaraBaseUrl: values.SAMSARA_API_BASE_URL } : {}),
     ...s3Settings(values),
   };
 }

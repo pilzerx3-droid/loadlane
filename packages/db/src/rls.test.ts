@@ -53,6 +53,7 @@ const TENANT_TABLES = [
   "telematics_vehicle",
   "transport_vehicle",
   "telematics_position",
+  "telematics_connection",
   "driver",
   "detention_terms",
   "stop_event",
@@ -234,6 +235,10 @@ async function seedOrganization(
     await c.query(
       "INSERT INTO telematics_position (organization_id, vehicle_id, recorded_at, latitude, longitude, api_key_id) VALUES ($1, $2, now(), 32.7, -96.8, $3)",
       [organizationId, vehicleRow.rows[0]?.id, keyRow.rows[0]?.id],
+    );
+    await c.query(
+      "INSERT INTO telematics_connection (organization_id, provider, region, token_encrypted, created_by_user_id) VALUES ($1, 'samsara', 'us', 'enc', $2)",
+      [organizationId, adminUserId],
     );
     const tariffRow = await c.query<{ id: string }>(
       "INSERT INTO tariff (organization_id, name, kind, customer_id, created_by_user_id) VALUES ($1, 'Acme sell', 'sell', $2, $3) RETURNING id",
@@ -445,6 +450,11 @@ describe("tenant isolation", () => {
         "telematics_position",
         "INSERT INTO telematics_position (organization_id, vehicle_id, recorded_at, latitude, longitude, api_key_id) VALUES ($1, gen_random_uuid(), now(), 1, 1, gen_random_uuid())",
         [orgB],
+      ],
+      [
+        "telematics_connection",
+        "INSERT INTO telematics_connection (organization_id, provider, region, token_encrypted, created_by_user_id) VALUES ($1, 'samsara', 'us', 'x', $2)",
+        [orgB, userA],
       ],
       [
         "tariff",
@@ -966,6 +976,30 @@ describe("tenant isolation", () => {
     expect(own.rowCount).toBe(1);
   });
 
+  it("telematics_connection: can be changed, never deleted, and another organization cannot see or touch it", async () => {
+    await expectPgError(
+      run({ organizationId: orgA }, (c) => c.query("DELETE FROM telematics_connection")),
+      "42501",
+    );
+    await expectPgError(
+      run({ organizationId: orgA }, (c) =>
+        c.query("UPDATE telematics_connection SET provider = 'x'"),
+      ),
+      "42501",
+    );
+    const foreign = await run({ organizationId: orgA }, (c) =>
+      c.query("UPDATE telematics_connection SET enabled = false WHERE organization_id = $1", [
+        orgB,
+      ]),
+    );
+    expect(foreign.rowCount).toBe(0);
+    const seen = await run({ organizationId: orgB }, (c) =>
+      c.query<{ organization_id: string }>("SELECT organization_id FROM telematics_connection"),
+    );
+    expect(seen.rows.length).toBeGreaterThan(0);
+    expect(seen.rows.every((row) => row.organization_id === orgB)).toBe(true);
+  });
+
   it("automation_setting: can be changed, never deleted, and another organization cannot touch it", async () => {
     await expectPgError(
       run({ organizationId: orgA }, (c) => c.query("DELETE FROM automation_setting")),
@@ -1225,6 +1259,7 @@ describe("tenant isolation", () => {
       "telematics_vehicle",
       "transport_vehicle",
       "telematics_position",
+      "telematics_connection",
       "driver",
       "detention_terms",
       "stop_event",

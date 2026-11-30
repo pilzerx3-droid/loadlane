@@ -8,6 +8,9 @@ import { MAIL_SERVICE, NotificationsModule, type MailService } from "../notifica
 import { DetentionAutomationController } from "./detention-automation.controller.ts";
 import { DetentionAutomationService } from "./detention-automation-service.ts";
 import { DetentionClaimService } from "./detention-claim-service.ts";
+import { SamsaraFeed } from "../../platform/telematics.ts";
+import { DetentionTelematicsController } from "./detention-telematics.controller.ts";
+import { DetentionTelematicsService } from "./detention-telematics-service.ts";
 import { DetentionVehicleController } from "./detention-vehicle.controller.ts";
 import { DetentionVehicleService } from "./detention-vehicle-service.ts";
 import { DetentionNoticeService } from "./detention-notice-service.ts";
@@ -21,6 +24,7 @@ import {
   DETENTION_DRIVER_SERVICE,
   DETENTION_NOTICE_SERVICE,
   DETENTION_SERVICE,
+  DETENTION_TELEMATICS_SERVICE,
   DETENTION_VEHICLE_SERVICE,
 } from "./tokens.ts";
 
@@ -32,8 +36,19 @@ import {
     DetentionDriverController,
     DetentionAutomationController,
     DetentionVehicleController,
+    DetentionTelematicsController,
   ],
   providers: [
+    {
+      provide: DETENTION_TELEMATICS_SERVICE,
+      inject: [APP_POOL, API_CONFIG],
+      useFactory: (pool: pg.Pool, config: RuntimeConfig) =>
+        new DetentionTelematicsService(
+          pool,
+          new SamsaraFeed(config.samsaraBaseUrl),
+          config.webhookKey,
+        ),
+    },
     {
       provide: DETENTION_VEHICLE_SERVICE,
       inject: [APP_POOL],

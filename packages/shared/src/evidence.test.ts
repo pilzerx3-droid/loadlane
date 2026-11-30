@@ -102,6 +102,47 @@ describe("assessEvidence", () => {
   });
 });
 
+describe("the truck's unit collected by Loadlane", () => {
+  const unit = (
+    minute: number,
+    position = INSIDE,
+    origin: TrailPoint["origin"] = "provider_telematics",
+  ): TrailPoint => ({
+    ...point(minute, position),
+    origin,
+  });
+
+  it("makes a prompt tap strong even without the phone's own position", () => {
+    const result = assessEvidence(event({ latitude: null, longitude: null }), FENCE, [unit(1)]);
+    expect(result.level).toBe("strong");
+    expect(result.reasons.join(" ")).toContain("collected by Loadlane directly");
+  });
+
+  it("does not do that when the unit's data was only sent by the carrier", () => {
+    const result = assessEvidence(event({ latitude: null, longitude: null }), FENCE, [
+      unit(1, INSIDE, "carrier_telematics"),
+    ]);
+    expect(result.level).toBe("supported");
+  });
+
+  it("trusts the provider's time even when it reached us late, but not a position from the future", () => {
+    const late = { ...unit(0), receivedAt: at(120) };
+    expect(trustedTrail([late])).toEqual([late]);
+    const future = { ...unit(30), receivedAt: at(0) };
+    expect(trustedTrail([future])).toEqual([]);
+  });
+
+  it("stays weak when the unit disagrees", () => {
+    const result = assessEvidence(event(), FENCE, [unit(1, FAR)]);
+    expect(result.level).toBe("weak");
+  });
+
+  it("stays weak for a late report even with a provider unit", () => {
+    const result = assessEvidence(event({ recordedAt: at(90) }), FENCE, [unit(1)]);
+    expect(result.level).toBe("weak");
+  });
+});
+
 describe("trail checks", () => {
   it("ignores trail points whose device clock disagrees with the server's", () => {
     const honest = point(0);

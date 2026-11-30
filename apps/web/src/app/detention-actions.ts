@@ -140,6 +140,27 @@ export async function addVehicleAction(formData: FormData): Promise<void> {
   back("/detention/settings", result.ok ? undefined : result.code);
 }
 
+/** Connects or changes the Samsara account Loadlane reads positions from (ADR 0029, stage 2). */
+export async function saveTelematicsAction(formData: FormData): Promise<void> {
+  const token = text(formData, "token");
+  const result = await call(
+    "/v1/detention/telematics",
+    {
+      region: text(formData, "region"),
+      ...(token ? { token } : {}),
+      enabled: formData.get("enabled") === "on",
+    },
+    "PUT",
+  );
+  back("/detention/settings", result.ok ? undefined : result.code);
+}
+
+/** Reads the provider right now; the card then shows the time and any error. */
+export async function pollTelematicsAction(): Promise<void> {
+  const result = await call("/v1/detention/telematics/poll", {});
+  back("/detention/settings", result.ok ? undefined : result.code);
+}
+
 /** Says which truck carries a transport. */
 export async function assignVehicleAction(
   transportId: string,

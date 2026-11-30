@@ -64,9 +64,17 @@ export async function startTestApi(
     webhook?: { key: Buffer; allowPrivate: boolean };
     /** Default: the API default of 30 minutes. */
     driverMaxBackdateMinutes?: number;
+    /** A local stub of the Samsara API (MOCK). */
+    samsaraBaseUrl?: string;
   } = {},
 ): Promise<TestApi> {
-  const { maxOrganizationsPerUser, webhook, driverMaxBackdateMinutes, ...appOverrides } = overrides;
+  const {
+    maxOrganizationsPerUser,
+    webhook,
+    driverMaxBackdateMinutes,
+    samsaraBaseUrl,
+    ...appOverrides
+  } = overrides;
   const db = await createTestDatabase();
   const issuer = await startFakeIssuer("project-123");
   const app: INestApplication = await createApp({
@@ -74,6 +82,7 @@ export async function startTestApi(
       oidcIssuer: issuer.issuer,
       oidcAudience: issuer.audience,
       ...(driverMaxBackdateMinutes === undefined ? {} : { driverMaxBackdateMinutes }),
+      ...(samsaraBaseUrl === undefined ? {} : { samsaraBaseUrl }),
       ...(maxOrganizationsPerUser === undefined ? {} : { maxOrganizationsPerUser }),
       ...(webhook ? { webhookKey: webhook.key, webhookAllowPrivate: webhook.allowPrivate } : {}),
     },

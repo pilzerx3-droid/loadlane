@@ -1,7 +1,9 @@
 # ADR 0029: Telematics as the strong evidence source
 
-Status: Accepted. Stage 1 (provider-neutral intake) is built. Stage 2 (Loadlane pulls data directly from a
-provider) is decided but not built: it needs a test account. Follows ADR 0028 (evidence grades).
+Status: Accepted. Stage 1 (provider-neutral intake) and stage 2 for Samsara (Loadlane pulls the data itself)
+are built. Stage 2 was written from the provider's published documentation and tested only against a local
+stub, because no test account was available: it has NOT been run against a real Samsara account. Follows
+ADR 0028 (evidence grades).
 
 ## Question
 
@@ -28,8 +30,8 @@ Can real telematics data make Detention times reliable, and do we need our own h
    - **Stage 1 (built).** A provider-neutral intake. The carrier's own system (or a small relay) sends
      positions with an API key that has the scope `telemetry:write`. Trucks are registered first
      (`/v1/detention/vehicles`), then named per transport. This is testable now and works with any source.
-   - **Stage 2 (not built).** Loadlane pulls from a provider with credentials the carrier hands over. Same
-     tables, but the data never passes through the carrier's hands.
+   - **Stage 2 (built for Samsara, untested live).** Loadlane pulls from the provider with a token the
+     carrier hands over. Same tables, but the data never passes through the carrier's hands.
 
 ## What stage 1 does
 
@@ -47,6 +49,27 @@ Can real telematics data make Detention times reliable, and do we need our own h
 - Not built: events created from the truck's trail (no driver tap needed). That is the largest saving of
   manual work and comes with stage 2.
 
+## What stage 2 does (Samsara)
+
+- `telematics_connection`: one per organization and provider, with region (us, eu, ca) and the token stored
+  encrypted with `WEBHOOK_ENCRYPTION_KEY` (the same key as webhook secrets; without it saving answers 503
+  `encryption_not_configured`). The token is never returned and never appears in the audit log. A new token or
+  region starts the feed again; the cursor of the feed is kept between reads.
+- `SamsaraFeed` (`apps/api/src/platform/telematics.ts`) follows the documented vehicle locations feed:
+  `GET /fleet/vehicles/locations/feed`, bearer token, `after` and `endCursor`, fields `time`, `latitude`,
+  `longitude`. It needs the token permission "Read Vehicle Statistics". The feed has no accuracy field, so
+  these readings carry none. Samsara marks this feed as the older one and points to its vehicle stats feed:
+  if the live test shows a problem, the change stays inside that class.
+- A run every 15 seconds in the API (`DetentionTelematicsService.runOnce`) and "Check now" in the settings.
+  Only trucks registered in Loadlane are stored; positions of other vehicles in the account are dropped on
+  arrival, never stored. A truck is stored at most once a minute. At most 10 pages per run.
+- Evidence: positions collected this way are marked `provider_telematics`. Their own timestamp counts even
+  if they reached us late (a position from the future does not). A prompt tap can reach `strong` with such
+  readings alone, without the phone's own position, because the carrier is not in the data path. A late
+  report, a unit that disagrees or no named truck keep the grade down.
+- Not built: events created from the truck's trail without a driver tap; Motive and Geotab; a webhook
+  receiver.
+
 ## Limits to state honestly
 
 - Data quality differs by provider and by how a position is recorded (an ELD log records location at required
@@ -57,9 +80,12 @@ Can real telematics data make Detention times reliable, and do we need our own h
   its drivers, we read only trucks named for a transport and only around the stop, and retention applies.
   Legal texts and retention are the product owner's decisions.
 
-## Needed to build stage 2
+## Open
 
-A test account (a trial or sandbox) with Samsara and its API documentation, and the legal review above.
+- A first run against a real Samsara account, by a customer or a trial, to confirm the shape, the token
+  permission, rate behavior and what the cursor does after a long pause. Until then the feature is labeled
+  as untested live in the UI.
+- The legal review above.
 
 ## Sources
 

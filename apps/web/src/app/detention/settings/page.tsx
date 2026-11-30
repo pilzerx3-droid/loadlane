@@ -15,6 +15,8 @@ import {
   addDriverAction,
   addVehicleAction,
   archiveDriverAction,
+  pollTelematicsAction,
+  saveTelematicsAction,
   deleteTermsAction,
   saveAutomationAction,
   saveFacilityAction,
@@ -29,6 +31,7 @@ import {
   detentionEnabled,
   driverListSchema,
   facilityListSchema,
+  telematicsStatusSchema,
   termsListSchema,
   vehicleListSchema,
 } from "../../../lib/detention-api";
@@ -68,6 +71,11 @@ export default async function SettingsPage({
   else {
     const automation = await callDetention(viewer, "/v1/automation", automationSchema);
     const vehicles = await callDetention(viewer, "/v1/detention/vehicles", vehicleListSchema);
+    const telematics = await callDetention(
+      viewer,
+      "/v1/detention/telematics",
+      telematicsStatusSchema,
+    );
     const [terms, drivers, facilities, customers] = await Promise.all([
       callDetention(viewer, "/v1/detention/terms", termsListSchema),
       callDetention(viewer, "/v1/detention/drivers", driverListSchema),
@@ -340,6 +348,85 @@ export default async function SettingsPage({
               <code className="font-mono">/v1/integration/telemetry/positions</code>. Then choose
               the truck on the stop page of each transport. Nothing is shown that was not received.
             </p>
+            <div className="rounded-control border border-border p-3 text-sm">
+              <p className="font-semibold">Let Loadlane read your Samsara account</p>
+              <p className="mt-1 text-muted-foreground">
+                Loadlane then collects the positions of your registered trucks itself, so they back
+                up the times without passing through your hands. Create an API token in Samsara with
+                permission to read vehicle statistics. The token is stored encrypted and not shown
+                again. Not yet tested against a live Samsara account.
+              </p>
+              {telematics.ok && telematics.data.connected ? (
+                <p className="mt-2">
+                  Connected ({telematics.data.region?.toUpperCase()}
+                  {telematics.data.enabled ? "" : ", switched off"}).{" "}
+                  {telematics.data.lastPolledAt
+                    ? `Last read ${new Date(telematics.data.lastPolledAt).toLocaleString("en-US")}.`
+                    : "Not read yet."}
+                  {telematics.data.lastError ? (
+                    <span className="font-semibold text-danger">
+                      {" "}
+                      Problem: {telematics.data.lastError}
+                    </span>
+                  ) : null}
+                </p>
+              ) : null}
+              {canManage ? (
+                <form action={saveTelematicsAction} className="mt-3 flex flex-wrap items-end gap-3">
+                  <div>
+                    <Label htmlFor="tele-region">Region of your account</Label>
+                    <NativeSelect
+                      id="tele-region"
+                      name="region"
+                      defaultValue={telematics.ok ? (telematics.data.region ?? "us") : "us"}
+                    >
+                      <option value="us">US</option>
+                      <option value="eu">EU</option>
+                      <option value="ca">Canada</option>
+                    </NativeSelect>
+                  </div>
+                  <div>
+                    <Label htmlFor="tele-token">
+                      API token
+                      {telematics.ok && telematics.data.connected ? " (leave empty to keep)" : ""}
+                    </Label>
+                    <Input
+                      id="tele-token"
+                      name="token"
+                      type="password"
+                      autoComplete="off"
+                      minLength={10}
+                      maxLength={500}
+                      required={!(telematics.ok && telematics.data.connected)}
+                    />
+                  </div>
+                  <label className="flex items-center gap-2 pb-2">
+                    <input
+                      type="checkbox"
+                      name="enabled"
+                      defaultChecked={
+                        telematics.ok
+                          ? telematics.data.connected
+                            ? telematics.data.enabled
+                            : true
+                          : true
+                      }
+                    />
+                    Read it
+                  </label>
+                  <Button type="submit" variant="outline">
+                    Save
+                  </Button>
+                </form>
+              ) : null}
+              {canManage && telematics.ok && telematics.data.connected ? (
+                <form action={pollTelematicsAction} className="mt-2">
+                  <Button type="submit" variant="ghost" size="sm">
+                    Check now
+                  </Button>
+                </form>
+              ) : null}
+            </div>
             {vehicles.ok && vehicles.data.items.length > 0 ? (
               <ul className="divide-y divide-border text-sm">
                 {vehicles.data.items.map((vehicle) => (
