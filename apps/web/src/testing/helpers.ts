@@ -6,6 +6,7 @@ import type { AuthDeps } from "../lib/auth-routes";
 import { loadWebConfig, type WebConfig } from "../lib/config";
 import type { OidcFlow } from "../lib/oidc-flow";
 import {
+  type HandoffPayload,
   newHandoffCode,
   normalizeHandoffCode,
   type PendingLogin,
@@ -46,15 +47,15 @@ export class MemoryStore implements SessionStore {
     this.pending.delete(id);
     return Promise.resolve(value);
   }
-  readonly handoffs = new Map<string, SessionData>();
+  readonly handoffs = new Map<string, HandoffPayload>();
   attempts = 0;
-  createHandoff(data: SessionData, ttlSeconds: number): Promise<string> {
+  createHandoff(payload: HandoffPayload, ttlSeconds: number): Promise<string> {
     this.ttls.push(ttlSeconds);
     const code = newHandoffCode();
-    this.handoffs.set(code, data);
+    this.handoffs.set(code, payload);
     return Promise.resolve(code);
   }
-  takeHandoff(code: string): Promise<SessionData | undefined> {
+  takeHandoff(code: string): Promise<HandoffPayload | undefined> {
     const normalized = normalizeHandoffCode(code);
     const value = normalized ? this.handoffs.get(normalized) : undefined;
     if (normalized) this.handoffs.delete(normalized);

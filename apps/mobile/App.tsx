@@ -269,8 +269,9 @@ function Browser({ url, onChangeServer }: { url: string; onChangeServer: () => v
       {codeOpen ? (
         <View style={styles.codeBox}>
           <Text style={styles.body}>
-            On your computer: sign in at http://localhost:3000, open the page "Phone" (/phone) and
-            create a code. Type it here. It works once, for two minutes.
+            On your computer: sign in at http://localhost:3000, open the page "Phone" (/phone),
+            choose Dispatcher (opens the dashboard) or Driver (opens the driver app for one
+            transport) and create a code. Type it here. It works once, for two minutes.
           </Text>
           {codeError ? <Text style={styles.error}>{codeError}</Text> : null}
           <TextInput

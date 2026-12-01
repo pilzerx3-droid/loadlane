@@ -14,8 +14,9 @@ function page(status: number, message: string): Response {
 }
 
 /**
- * Development only (ADR 0031): the phone app posts the one-time code here and gets a session. The code
- * travels in the request body, never in the address.
+ * Development only (ADR 0031): the phone app posts the one-time code here. A dispatcher code gets a session
+ * and the start page, a driver code gets the driver app. The code travels in the request body, never in the
+ * address.
  */
 export function POST(request: Request): Promise<Response> {
   return withAuthDeps(
@@ -34,10 +35,9 @@ export function POST(request: Request): Promise<Response> {
           "That code is not valid or has expired. Ask for a new one on the computer (it works once, for two minutes).",
         );
       }
-      return new Response(null, {
-        status: 303,
-        headers: { location: "/", "set-cookie": result.setCookie, "cache-control": "no-store" },
-      });
+      const headers = new Headers({ location: result.location, "cache-control": "no-store" });
+      if (result.setCookie) headers.set("set-cookie", result.setCookie);
+      return new Response(null, { status: 303, headers });
     },
     redirectHome,
   );

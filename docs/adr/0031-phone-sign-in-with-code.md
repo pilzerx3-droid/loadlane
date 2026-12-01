@@ -12,8 +12,16 @@ address is a manual step at the provider (ADR 0030 listed it).
 ## Decision
 
 The person signs in on the computer, at the registered address (`http://localhost:3000`), as always. On the
-page `/phone` they create a **one-time code**; typing it into the phone app gives the phone its own session.
-Nothing changes at the identity provider.
+page `/phone` they create a **one-time code** and choose who it is for; typing it into the phone app opens the
+right thing. Nothing changes at the identity provider.
+
+- **Dispatcher code:** the phone gets its own session with the same access and opens the dashboard.
+- **Driver code:** the person chooses one transport. Loadlane creates a Driver Link for it through the API, as
+  the signed-in person (so the same permission, `transport:manage`, applies), and the phone opens the driver
+  app (`/d/<token>`). The phone gets **no session** and no access to the dashboard: a driver needs only the
+  link. The driver still sees the consent screen before any position is shared. The link address is kept in
+  Valkey for the two minutes the code lives, and only an address of the form `/d/<token>` is accepted when the
+  code is redeemed.
 
 - **Off by default.** It works only when `PHONE_HANDOFF=1` is set (`scripts/web-lan.ts` does it) and
   `NODE_ENV` is not `production`. Otherwise the page says it is off and `POST /auth/handoff` answers 404.

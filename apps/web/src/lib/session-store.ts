@@ -14,6 +14,13 @@ export interface SessionData {
   activeOrganizationId?: string | undefined;
 }
 
+/**
+ * What a one-time code stands for (ADR 0031): a copy of a dispatcher's session, or the address of a Driver
+ * Link (the driver app needs no sign-in, only the link).
+ */
+export type HandoffPayload =
+  { kind: "session"; session: SessionData } | { kind: "driver"; path: string };
+
 /** What has to be remembered between redirecting to the provider and its callback. */
 export interface PendingLogin {
   state: string;
@@ -30,10 +37,10 @@ export interface SessionStore {
   savePendingLogin(pending: PendingLogin, ttlSeconds: number): Promise<string>;
   /** Returns the record and deletes it in one step, so a callback can be used only once. */
   takePendingLogin(id: string): Promise<PendingLogin | undefined>;
-  /** Development only (ADR 0031): keeps a copy of a session for a phone to pick up once with a code. */
-  createHandoff(data: SessionData, ttlSeconds: number): Promise<string>;
-  /** Returns the copy and deletes it in one step, so a code works only once. */
-  takeHandoff(code: string): Promise<SessionData | undefined>;
+  /** Development only (ADR 0031): keeps what a phone picks up once with a code. */
+  createHandoff(payload: HandoffPayload, ttlSeconds: number): Promise<string>;
+  /** Returns it and deletes it in one step, so a code works only once. */
+  takeHandoff(code: string): Promise<HandoffPayload | undefined>;
   /** Counts one try to redeem a code in a time window and returns how many there have been. */
   countHandoffAttempt(windowSeconds: number): Promise<number>;
 }
@@ -46,6 +53,14 @@ const sessionSchema = z.object({
   subject: z.string().min(1),
   activeOrganizationId: z.uuid().optional(),
 });
+
+const handoffSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("session"), session: sessionSchema }),
+  z.object({
+    kind: z.literal("driver"),
+    path: z.string().regex(/^\/d\/[A-Za-z0-9_%.~-]{20,300}$/),
+  }),
+]);
 
 const pendingSchema = z.object({
   state: z.string().min(1),
@@ -126,19 +141,22 @@ export class ValkeySessionStore implements SessionStore {
     return parsed.success ? parsed.data : undefined;
   }
 
-  async createHandoff(data: SessionData, ttlSeconds: number): Promise<string> {
+  async createHandoff(payload: HandoffPayload, ttlSeconds: number): Promise<string> {
     const code = newHandoffCode();
-    await this.redis.set(this.handoffKey(code), JSON.stringify(data), "EX", ttlSeconds);
+    await this.redis.set(this.handoffKey(code), JSON.stringify(payload), "EX", ttlSeconds);
     return code;
   }
 
-  async takeHandoff(code: string): Promise<SessionData | undefined> {
+  async takeHandoff(code: string): Promise<HandoffPayload | undefined> {
     const normalized = normalizeHandoffCode(code);
     if (!normalized) return undefined;
     const raw = await this.redis.getdel(this.handoffKey(normalized));
     if (!raw) return undefined;
-    const parsed = sessionSchema.safeParse(safeJson(raw));
-    return parsed.success ? stripUndefined(parsed.data) : undefined;
+    const parsed = handoffSchema.safeParse(safeJson(raw));
+    if (!parsed.success) return undefined;
+    return parsed.data.kind === "session"
+      ? { kind: "session", session: stripUndefined(parsed.data.session) }
+      : parsed.data;
   }
 
   async countHandoffAttempt(windowSeconds: number): Promise<number> {

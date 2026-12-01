@@ -30,15 +30,19 @@ If `pnpm` is not found in a terminal, start the last two with `node scripts/web-
 Scan the QR code from `mobile:start` with the iPhone Camera and open it in Expo Go. The first time, iOS asks
 whether Expo Go may find devices on the local network: allow it.
 
-**Sign in on the phone:** on the computer, sign in at `http://localhost:3000` as usual, open the page
-**Phone** (`http://localhost:3000/phone`) and press "Create a code". Type the code into the app ("Sign in with
-code"). It works once and for two minutes. The phone stays signed in until your sign-in runs out (a few
-hours); then create a new code.
+**Open Loadlane on the phone:** on the computer, sign in at `http://localhost:3000` as usual, open the page
+**Phone** (`http://localhost:3000/phone`), choose who the code is for and press "Create a code". Type it into
+the app ("Code" in the bar). A code works once and for two minutes.
 
-## Driver page on the phone
+- **Dispatcher:** the phone is signed in as you and opens the dashboard. It stays signed in until your sign-in
+  runs out (a few hours); then create a new code.
+- **Driver:** choose the transport. The phone opens the driver app for that transport, with no access to the
+  dashboard.
 
-Open a driver link in the app (for example from the transport page). The consent screen appears first.
-When the driver agrees, the phone asks for permission to use the location while the app is open.
+## Driver app on the phone
+
+Use a **driver code** (see above). The consent screen appears first. When the driver agrees, the phone asks
+for permission to use the location while the app is open.
 
 ## If something does not work
 

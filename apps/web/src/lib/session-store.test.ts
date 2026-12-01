@@ -111,23 +111,31 @@ describe("pending logins", () => {
 
 describe("phone handoff codes (development only)", () => {
   it("are taken once, stored only as a hash, and expire", async () => {
-    const code = await store.createHandoff(
-      { ...data, refreshToken: undefined, idToken: undefined },
-      60,
-    );
+    const payload = {
+      kind: "session",
+      session: { ...data, refreshToken: undefined, idToken: undefined },
+    } as const;
+    const code = await store.createHandoff(payload, 60);
     expect(code).toMatch(/^[A-HJ-NP-Z2-9]{10}$/);
     const keys = await redis.keys(`${prefix}handoff:*`);
     expect(keys.some((key) => key.includes(code))).toBe(false);
     expect(
       await store.takeHandoff(`${code.slice(0, 5)}-${code.slice(5).toLowerCase()}`),
-    ).toMatchObject({
-      subject: "subject-1",
-    });
+    ).toMatchObject({ kind: "session", session: { subject: "subject-1" } });
     expect(await store.takeHandoff(code)).toBeUndefined();
-    const short = await store.createHandoff(data, 1);
+    const short = await store.createHandoff(payload, 1);
     await new Promise((resolve) => setTimeout(resolve, 1500));
     expect(await store.takeHandoff(short)).toBeUndefined();
     expect(await store.takeHandoff("not a code")).toBeUndefined();
+  });
+
+  it("carries a Driver Link address and refuses a stored address that is not one", async () => {
+    const path = "/d/driver-token-0123456789abcdefghijklmnopqrstuv";
+    const code = await store.createHandoff({ kind: "driver", path }, 60);
+    expect(await store.takeHandoff(code)).toEqual({ kind: "driver", path });
+    // something else written under a valid key is not accepted
+    const forged = await store.createHandoff({ kind: "driver", path: "/transports" }, 60);
+    expect(await store.takeHandoff(forged)).toBeUndefined();
   });
 
   it("counts attempts in a window", async () => {
