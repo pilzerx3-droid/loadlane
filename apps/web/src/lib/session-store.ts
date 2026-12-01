@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import type { Redis } from "ioredis";
 import { z } from "zod";
 
@@ -30,6 +30,12 @@ export interface SessionStore {
   savePendingLogin(pending: PendingLogin, ttlSeconds: number): Promise<string>;
   /** Returns the record and deletes it in one step, so a callback can be used only once. */
   takePendingLogin(id: string): Promise<PendingLogin | undefined>;
+  /** Development only (ADR 0031): keeps a copy of a session for a phone to pick up once with a code. */
+  createHandoff(data: SessionData, ttlSeconds: number): Promise<string>;
+  /** Returns the copy and deletes it in one step, so a code works only once. */
+  takeHandoff(code: string): Promise<SessionData | undefined>;
+  /** Counts one try to redeem a code in a time window and returns how many there have been. */
+  countHandoffAttempt(windowSeconds: number): Promise<number>;
 }
 
 const sessionSchema = z.object({
@@ -46,6 +52,27 @@ const pendingSchema = z.object({
   nonce: z.string().min(1),
   codeVerifier: z.string().min(1),
 });
+
+/** Letters and digits without the easily confused ones (no I, O, 0, 1). */
+const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+/** Ten characters from 32: 50 bits, written like "ABCDE-FGHJK" for the person to type. */
+export function newHandoffCode(): string {
+  const bytes = randomBytes(10);
+  let code = "";
+  for (const byte of bytes) code += CODE_ALPHABET[byte % CODE_ALPHABET.length];
+  return code;
+}
+
+/** Upper case, without dashes or spaces; undefined when it cannot be a code. */
+export function normalizeHandoffCode(input: string): string | undefined {
+  const code = input.toUpperCase().replace(/[\s-]/g, "");
+  return /^[A-HJ-NP-Z2-9]{10}$/.test(code) ? code : undefined;
+}
+
+export function formatHandoffCode(code: string): string {
+  return `${code.slice(0, 5)}-${code.slice(5)}`;
+}
 
 const ID_PATTERN = /^[A-Za-z0-9_-]{20,128}$/;
 
@@ -97,6 +124,33 @@ export class ValkeySessionStore implements SessionStore {
     if (!raw) return undefined;
     const parsed = pendingSchema.safeParse(safeJson(raw));
     return parsed.success ? parsed.data : undefined;
+  }
+
+  async createHandoff(data: SessionData, ttlSeconds: number): Promise<string> {
+    const code = newHandoffCode();
+    await this.redis.set(this.handoffKey(code), JSON.stringify(data), "EX", ttlSeconds);
+    return code;
+  }
+
+  async takeHandoff(code: string): Promise<SessionData | undefined> {
+    const normalized = normalizeHandoffCode(code);
+    if (!normalized) return undefined;
+    const raw = await this.redis.getdel(this.handoffKey(normalized));
+    if (!raw) return undefined;
+    const parsed = sessionSchema.safeParse(safeJson(raw));
+    return parsed.success ? stripUndefined(parsed.data) : undefined;
+  }
+
+  async countHandoffAttempt(windowSeconds: number): Promise<number> {
+    const key = `${this.prefix}handoff-attempts`;
+    const count = await this.redis.incr(key);
+    if (count === 1) await this.redis.expire(key, windowSeconds);
+    return count;
+  }
+
+  private handoffKey(code: string): string {
+    // Only a hash of the code is stored.
+    return `${this.prefix}handoff:${createHash("sha256").update(code).digest("hex")}`;
   }
 
   private sessionKey(id: string): string {

@@ -39,11 +39,11 @@ and no business logic. Reasons:
   affect `pnpm install`, lint, typecheck or the tests of the rest. Root scripts: `pnpm mobile:install`,
   `pnpm mobile:start`, `pnpm mobile:test`, and `pnpm web:lan`.
 - A phone cannot open `localhost`. `pnpm web:lan` (or `node scripts/web-lan.ts`) starts the web app on all
-  addresses with `APP_URL` set to the laptop's network address; `scripts/lan.ts` skips virtual adapters.
-  Next.js needs the host in `allowedDevOrigins` (set from `APP_URL` in `next.config.ts`).
-- Sign-in: the OIDC redirect address is the web app's own address, so the network address must be added at
-  ZITADEL as redirect and post-logout redirect URI (`http://<laptop address>:3000/auth/callback` and
-  `http://<laptop address>:3000/`). This is the identity provider's setting and cannot be done from the repo.
+  addresses and allows the laptop's network address (`DEV_LAN_HOST`, used for Next.js `allowedDevOrigins` in
+  `next.config.ts`); `scripts/lan.ts` skips virtual adapters. `APP_URL` stays `localhost`.
+- Sign-in: the identity provider only accepts registered redirect addresses, so the phone does not sign in
+  with it. You sign in on the computer at `http://localhost:3000` and give the phone a one-time code
+  (ADR 0031, development only). Nothing changes at the identity provider.
 - The phone and the laptop must be on the same network, and the laptop's firewall must allow the ports.
 
 ## Limits

@@ -5,7 +5,13 @@ import { vi, type Mock } from "vitest";
 import type { AuthDeps } from "../lib/auth-routes";
 import { loadWebConfig, type WebConfig } from "../lib/config";
 import type { OidcFlow } from "../lib/oidc-flow";
-import type { PendingLogin, SessionData, SessionStore } from "../lib/session-store";
+import {
+  newHandoffCode,
+  normalizeHandoffCode,
+  type PendingLogin,
+  type SessionData,
+  type SessionStore,
+} from "../lib/session-store";
 
 export class MemoryStore implements SessionStore {
   readonly sessions = new Map<string, SessionData>();
@@ -39,6 +45,24 @@ export class MemoryStore implements SessionStore {
     const value = this.pending.get(id);
     this.pending.delete(id);
     return Promise.resolve(value);
+  }
+  readonly handoffs = new Map<string, SessionData>();
+  attempts = 0;
+  createHandoff(data: SessionData, ttlSeconds: number): Promise<string> {
+    this.ttls.push(ttlSeconds);
+    const code = newHandoffCode();
+    this.handoffs.set(code, data);
+    return Promise.resolve(code);
+  }
+  takeHandoff(code: string): Promise<SessionData | undefined> {
+    const normalized = normalizeHandoffCode(code);
+    const value = normalized ? this.handoffs.get(normalized) : undefined;
+    if (normalized) this.handoffs.delete(normalized);
+    return Promise.resolve(value);
+  }
+  countHandoffAttempt(): Promise<number> {
+    this.attempts += 1;
+    return Promise.resolve(this.attempts);
   }
 }
 

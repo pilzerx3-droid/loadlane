@@ -1,11 +1,12 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Location from "expo-location";
 import { StatusBar } from "expo-status-bar";
-import { useCallback, useEffect, useRef, useState, type ComponentRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { WebView, type WebViewMessageEvent, type WebViewNavigation } from "react-native-webview";
 import { GEO_SHIM, deliveryScript, parseGeoRequest, type GeoDelivery } from "./src/geo-bridge";
+import { cleanCode, handoffRequest } from "./src/handoff";
 import { defaultServerUrl, isSameOrigin, normalizeServerUrl } from "./src/server-url";
 
 // Loadlane on the phone (ADR 0030): the Loadlane web app in a WebView, so everything the project can do
@@ -124,6 +125,28 @@ function Browser({ url, onChangeServer }: { url: string; onChangeServer: () => v
   const [canGoBack, setCanGoBack] = useState(false);
   const [failed, setFailed] = useState(false);
   const [loading, setLoading] = useState(true);
+  // Open at first: a new phone is not signed in, and the sign-in page cannot return to this phone.
+  const [codeOpen, setCodeOpen] = useState(true);
+  const [codeText, setCodeText] = useState("");
+  const [codeError, setCodeError] = useState<string | null>(null);
+  // Set when a code was typed: the WebView then posts it once to sign this phone in (ADR 0031).
+  const [handoff, setHandoff] = useState<string | null>(null);
+  const source = useMemo(
+    () => (handoff ? handoffRequest(url, handoff) : { uri: url }),
+    [handoff, url],
+  );
+
+  const submitCode = useCallback(() => {
+    const code = cleanCode(codeText);
+    if (!code) {
+      setCodeError("That is not a code. It has ten letters and digits, like ABCDE-FGHJK.");
+      return;
+    }
+    setCodeError(null);
+    setCodeText("");
+    setCodeOpen(false);
+    setHandoff(code);
+  }, [codeText]);
 
   const stopAll = useCallback(() => {
     for (const subscription of subscriptions.current.values()) subscription.remove();
@@ -219,7 +242,7 @@ function Browser({ url, onChangeServer }: { url: string; onChangeServer: () => v
     <View style={styles.root}>
       <WebView
         ref={webView}
-        source={{ uri: url }}
+        source={source}
         style={styles.web}
         originWhitelist={["http://*", "https://*"]}
         injectedJavaScriptBeforeContentLoaded={GEO_SHIM}
@@ -243,7 +266,32 @@ function Browser({ url, onChangeServer }: { url: string; onChangeServer: () => v
           <ActivityIndicator color={COLORS.accent} />
         </View>
       ) : null}
+      {codeOpen ? (
+        <View style={styles.codeBox}>
+          <Text style={styles.body}>
+            On your computer: sign in at http://localhost:3000, open the page "Phone" (/phone) and
+            create a code. Type it here. It works once, for two minutes.
+          </Text>
+          {codeError ? <Text style={styles.error}>{codeError}</Text> : null}
+          <TextInput
+            style={styles.input}
+            value={codeText}
+            onChangeText={setCodeText}
+            placeholder="ABCDE-FGHJK"
+            placeholderTextColor={COLORS.muted}
+            autoCapitalize="characters"
+            autoCorrect={false}
+            returnKeyType="go"
+            onSubmitEditing={submitCode}
+            accessibilityLabel="Sign-in code"
+          />
+          <Pressable style={styles.primary} onPress={submitCode} accessibilityRole="button">
+            <Text style={styles.primaryText}>Sign in with code</Text>
+          </Pressable>
+        </View>
+      ) : null}
       <View style={styles.bar}>
+        <BarButton label="Code" onPress={() => setCodeOpen((open) => !open)} />
         <BarButton label="Back" disabled={!canGoBack} onPress={() => webView.current?.goBack()} />
         <BarButton
           label="Home"
@@ -306,6 +354,7 @@ const styles = StyleSheet.create({
   primaryText: { color: COLORS.accentText, fontSize: 17, fontWeight: "700" },
   secondary: { borderRadius: 999, paddingVertical: 15, alignItems: "center" },
   secondaryText: { color: COLORS.text, fontSize: 16 },
+  codeBox: { backgroundColor: COLORS.card, padding: 16, gap: 12 },
   bar: {
     flexDirection: "row",
     backgroundColor: COLORS.card,

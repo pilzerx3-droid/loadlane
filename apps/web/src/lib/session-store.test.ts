@@ -108,3 +108,33 @@ describe("pending logins", () => {
     expect(await store.takePendingLogin(sessionId)).toBeUndefined();
   });
 });
+
+describe("phone handoff codes (development only)", () => {
+  it("are taken once, stored only as a hash, and expire", async () => {
+    const code = await store.createHandoff(
+      { ...data, refreshToken: undefined, idToken: undefined },
+      60,
+    );
+    expect(code).toMatch(/^[A-HJ-NP-Z2-9]{10}$/);
+    const keys = await redis.keys(`${prefix}handoff:*`);
+    expect(keys.some((key) => key.includes(code))).toBe(false);
+    expect(
+      await store.takeHandoff(`${code.slice(0, 5)}-${code.slice(5).toLowerCase()}`),
+    ).toMatchObject({
+      subject: "subject-1",
+    });
+    expect(await store.takeHandoff(code)).toBeUndefined();
+    const short = await store.createHandoff(data, 1);
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    expect(await store.takeHandoff(short)).toBeUndefined();
+    expect(await store.takeHandoff("not a code")).toBeUndefined();
+  });
+
+  it("counts attempts in a window", async () => {
+    expect(await store.countHandoffAttempt(60)).toBe(1);
+    expect(await store.countHandoffAttempt(60)).toBe(2);
+    const ttl = await redis.ttl(`${prefix}handoff-attempts`);
+    expect(ttl).toBeGreaterThan(0);
+    expect(ttl).toBeLessThanOrEqual(60);
+  });
+});

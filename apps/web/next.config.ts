@@ -9,13 +9,17 @@ const rootEnvFile = join(repositoryRoot, ".env");
 if (existsSync(rootEnvFile)) process.loadEnvFile(rootEnvFile);
 
 // A phone on the same network opens the development server by the laptop's address (ADR 0030). Next.js
-// refuses development requests from other hosts unless the host of APP_URL is allowed here.
-const appHost = process.env["APP_URL"] ? new URL(process.env["APP_URL"]).hostname : undefined;
+// refuses development requests from other hosts unless they are allowed here: the host of APP_URL and the
+// network address that scripts/web-lan.ts passes as DEV_LAN_HOST.
 const localHosts = new Set(["localhost", "127.0.0.1", "[::1]"]);
+const appHost = process.env["APP_URL"] ? new URL(process.env["APP_URL"]).hostname : undefined;
+const devHosts = [appHost, process.env["DEV_LAN_HOST"]].filter(
+  (host): host is string => host !== undefined && host !== "" && !localHosts.has(host),
+);
 
 const config: NextConfig = {
   poweredByHeader: false,
-  allowedDevOrigins: appHost && !localHosts.has(appHost) ? [appHost] : [],
+  allowedDevOrigins: [...new Set(devHosts)],
   serverExternalPackages: ["ioredis"],
   // The UI package is shipped as TypeScript source.
   transpilePackages: ["@loadlane/ui", "@loadlane/shared"],

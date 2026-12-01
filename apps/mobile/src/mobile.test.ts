@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import vm from "node:vm";
+import { cleanCode, handoffRequest } from "./handoff.ts";
 import { GEO_SHIM, deliveryScript, parseGeoRequest } from "./geo-bridge.ts";
 import { defaultServerUrl, isSameOrigin, normalizeServerUrl } from "./server-url.ts";
 
@@ -160,4 +161,22 @@ test("deliveryScript builds a call that survives odd characters", () => {
     JSON.stringify(calls),
     JSON.stringify([{ id: 4, kind: "error", code: 2, message: 'no "fix" </script>' }]),
   );
+});
+
+test("cleanCode reads a typed code and refuses anything else", () => {
+  assert.equal(cleanCode("abcde-fghjk"), "ABCDEFGHJK");
+  assert.equal(cleanCode("  ABCDE FGHJK "), "ABCDEFGHJK");
+  assert.equal(cleanCode("ABCDE-FGHJ0"), null); // 0 is never used
+  assert.equal(cleanCode("ABCDE-FGHI1"), null);
+  assert.equal(cleanCode("short"), null);
+  assert.equal(cleanCode(""), null);
+});
+
+test("handoffRequest posts the code in the body, not in the address", () => {
+  const request = handoffRequest("http://192.168.2.250:3000", "ABCDEFGHJK");
+  assert.equal(request.uri, "http://192.168.2.250:3000/auth/handoff");
+  assert.equal(request.method, "POST");
+  assert.equal(request.body, "code=ABCDEFGHJK");
+  assert.equal(request.headers["Content-Type"], "application/x-www-form-urlencoded");
+  assert.ok(!request.uri.includes("ABCDEFGHJK"));
 });

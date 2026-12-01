@@ -7,10 +7,8 @@ For development and demos. Background: [ADR 0030](adr/0030-phone-app-expo-go.md)
 1. Install **Expo Go** from the App Store on the iPhone.
 2. Put the iPhone on the same network (Wi-Fi) as this computer.
 3. In the repository, once: `pnpm mobile:install`.
-4. At ZITADEL, on the application, add the network address of this computer (the start script prints it):
-   - Redirect URI: `http://<address>:3000/auth/callback`
-   - Post-logout redirect URI: `http://<address>:3000/`
-     Without this, signing in from the phone (and from the laptop at that address) fails.
+4. Nothing has to be changed at ZITADEL: you sign in on the computer as usual and give the phone a one-time
+   code (ADR 0031).
 5. If Windows asks whether Node.js may receive connections, allow it for the network the phone is on. If the
    phone cannot connect, an administrator can add rules for the web port (3000) and the Expo port printed
    by the start script.
@@ -30,8 +28,12 @@ If `pnpm` is not found in a terminal, start the last two with `node scripts/web-
 `node scripts/mobile-start.ts`.
 
 Scan the QR code from `mobile:start` with the iPhone Camera and open it in Expo Go. The first time, iOS asks
-whether Expo Go may find devices on the local network: allow it. Open the web app on the laptop at the
-printed network address too (not `localhost`), so the sign-in matches.
+whether Expo Go may find devices on the local network: allow it.
+
+**Sign in on the phone:** on the computer, sign in at `http://localhost:3000` as usual, open the page
+**Phone** (`http://localhost:3000/phone`) and press "Create a code". Type the code into the app ("Sign in with
+code"). It works once and for two minutes. The phone stays signed in until your sign-in runs out (a few
+hours); then create a new code.
 
 ## Driver page on the phone
 
@@ -42,6 +44,6 @@ When the driver agrees, the phone asks for permission to use the location while 
 
 - "Cannot reach Loadlane": the server is not running, the phone is on another network, or the firewall
   blocks port 3000.
-- Sign-in fails after the login page: the redirect URI at ZITADEL does not match the printed address.
-- The address changed (the router gave the laptop a new one): restart `web:lan` and `mobile:start`, and add
-  the new redirect URI.
+- "Not valid or expired" after typing the code: it works once and for two minutes; create a new one.
+- The app shows the sign-in page of Loadlane instead of the code box: tap "Code" in the bar and use a code.
+- The address changed (the router gave the laptop a new one): restart `web:lan` and `mobile:start`.

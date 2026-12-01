@@ -31,4 +31,5 @@
 | [0028](0028-evidence-and-tamper-evidence.md) | Evidence grades and tamper evidence              | Accepted |
 | [0029](0029-telematics-as-evidence.md)       | Telematics as the strong evidence source         | Accepted |
 | [0030](0030-phone-app-expo-go.md)            | Loadlane on the phone with Expo Go               | Accepted |
+| [0031](0031-phone-sign-in-with-code.md)      | Phone sign-in with a one-time code (dev only)    | Accepted |
 | [0025](0025-equipment-mode-freight-codes.md) | Equipment, mode and freight codes                | Accepted |
