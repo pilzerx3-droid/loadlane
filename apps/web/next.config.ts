@@ -8,8 +8,14 @@ const repositoryRoot = join(import.meta.dirname, "..", "..");
 const rootEnvFile = join(repositoryRoot, ".env");
 if (existsSync(rootEnvFile)) process.loadEnvFile(rootEnvFile);
 
+// A phone on the same network opens the development server by the laptop's address (ADR 0030). Next.js
+// refuses development requests from other hosts unless the host of APP_URL is allowed here.
+const appHost = process.env["APP_URL"] ? new URL(process.env["APP_URL"]).hostname : undefined;
+const localHosts = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
 const config: NextConfig = {
   poweredByHeader: false,
+  allowedDevOrigins: appHost && !localHosts.has(appHost) ? [appHost] : [],
   serverExternalPackages: ["ioredis"],
   // The UI package is shipped as TypeScript source.
   transpilePackages: ["@loadlane/ui", "@loadlane/shared"],

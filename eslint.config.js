@@ -6,6 +6,7 @@ export default tseslint.config(
   {
     ignores: [
       "**/node_modules/",
+      "apps/mobile/",
       "**/public/maplibre/",
       "**/dist/",
       "**/.next/",

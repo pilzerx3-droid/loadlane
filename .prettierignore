@@ -10,3 +10,7 @@ docs/masterprompt.md
 docs/reference/prototype/*.html
 # Copied from maplibre-gl at build time
 apps/web/public/maplibre/
+
+# The phone app keeps its own npm lockfile and Expo-generated files
+apps/mobile/package-lock.json
+apps/mobile/.expo/

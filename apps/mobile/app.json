@@ -1,0 +1,23 @@
+{
+  "expo": {
+    "name": "Loadlane",
+    "slug": "loadlane",
+    "scheme": "loadlane",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#101214",
+    "ios": {
+      "supportsTablet": true
+    },
+    "plugins": [
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Loadlane uses your location only while the driver page is open and you agreed to share it."
+        }
+      ]
+    ]
+  }
+}
