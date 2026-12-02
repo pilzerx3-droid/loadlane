@@ -266,11 +266,21 @@ function FreightLabel({
   );
 }
 
-function Fact({ label, children }: { label: string; children: React.ReactNode }) {
+function Fact({
+  label,
+  big = false,
+  children,
+}: {
+  label: string;
+  big?: boolean;
+  children: React.ReactNode;
+}) {
   return (
     <div>
-      <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="mt-0.5 text-sm">{children}</dd>
+      <dt className="eyebrow">{label}</dt>
+      <dd className={big ? "mt-1 font-display text-lg font-semibold" : "mt-1 text-sm"}>
+        {children}
+      </dd>
     </div>
   );
 }
@@ -287,28 +297,45 @@ export function TransportDetailView({
   const next = transport.allowedStatuses;
   return (
     <div className="space-y-5">
-      <Card className="p-5">
-        <dl className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-          <Fact label="Customer">{transport.customer.name}</Fact>
-          <Fact label="Carrier">{transport.carrier?.name ?? "Not assigned"}</Fact>
-          <Fact label="Customer reference">{transport.customerReference ?? "–"}</Fact>
-          <Fact label="Purchase order">{transport.purchaseOrder ?? "–"}</Fact>
-          <Fact label="Freight">
-            <FreightLabel
-              code={transport.freightCode}
-              equipment={transport.equipment}
-              mode={transport.transportMode}
-              detailed
-            />
+      <Card id="details" className="scroll-mt-6 p-5">
+        <dl className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+          <Fact label="Customer" big>
+            {transport.customer.name}
           </Fact>
-          <Fact label="Weight">
+          <Fact label="Carrier" big>
+            {transport.carrier?.name ?? "Not assigned"}
+          </Fact>
+          <Fact label="Weight" big>
             {transport.weightLb === null ? "–" : `${transport.weightLb.toLocaleString("en-US")} lb`}
           </Fact>
-          <Fact label="Pieces">{transport.pieces ?? "–"}</Fact>
-          <Fact label="Created">
-            {formatInZone(transport.createdAt, transport.stops[0]?.location.timezone ?? "UTC")}
-          </Fact>
         </dl>
+        <details className="group mt-4 border-t border-border pt-3">
+          <summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-semibold text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
+            <span
+              aria-hidden="true"
+              className="text-lg leading-none transition-transform group-open:rotate-45"
+            >
+              +
+            </span>
+            More details
+          </summary>
+          <dl className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+            <Fact label="Customer reference">{transport.customerReference ?? "–"}</Fact>
+            <Fact label="Purchase order">{transport.purchaseOrder ?? "–"}</Fact>
+            <Fact label="Freight">
+              <FreightLabel
+                code={transport.freightCode}
+                equipment={transport.equipment}
+                mode={transport.transportMode}
+                detailed
+              />
+            </Fact>
+            <Fact label="Pieces">{transport.pieces ?? "–"}</Fact>
+            <Fact label="Created">
+              {formatInZone(transport.createdAt, transport.stops[0]?.location.timezone ?? "UTC")}
+            </Fact>
+          </dl>
+        </details>
         {transport.notes ? (
           <p className="mt-4 text-sm whitespace-pre-line text-muted-foreground">
             {transport.notes}
@@ -316,7 +343,7 @@ export function TransportDetailView({
         ) : null}
       </Card>
 
-      <Card className="p-5">
+      <Card id="stops" className="scroll-mt-6 p-5">
         <CardHeader>
           <CardTitle>Stops</CardTitle>
         </CardHeader>
@@ -377,28 +404,42 @@ export function TransportDetailView({
         </Card>
       ) : null}
 
-      <Card className="p-5">
-        <CardHeader>
-          <CardTitle>History</CardTitle>
-        </CardHeader>
-        <ol className="space-y-3">
-          {transport.events.map((event) => (
-            <li key={event.id} className="text-sm">
-              <p>
-                <span className="font-medium">
-                  {event.fromStatus
-                    ? `${statusLabel(event.fromStatus)} → ${statusLabel(event.toStatus)}`
-                    : statusLabel(event.toStatus)}
-                </span>{" "}
-                <span className="text-muted-foreground">
-                  · {formatInZone(event.occurredAt, transport.stops[0]?.location.timezone ?? "UTC")}
-                  {event.actor ? ` · ${event.actor.displayName}` : ""}
-                </span>
-              </p>
-              {event.note ? <p className="text-muted-foreground">{event.note}</p> : null}
-            </li>
-          ))}
-        </ol>
+      <Card id="history" className="scroll-mt-6 p-0">
+        <details className="group">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-5 [&::-webkit-details-marker]:hidden">
+            <CardTitle>
+              History{" "}
+              <span className="ml-1 text-sm font-normal text-muted-foreground">
+                {transport.events.length} {transport.events.length === 1 ? "entry" : "entries"}
+              </span>
+            </CardTitle>
+            <span
+              aria-hidden="true"
+              className="text-2xl leading-none text-muted-foreground transition-transform group-open:rotate-45"
+            >
+              +
+            </span>
+          </summary>
+          <ol className="space-y-3 px-5 pb-5">
+            {transport.events.map((event) => (
+              <li key={event.id} className="text-sm">
+                <p>
+                  <span className="font-medium">
+                    {event.fromStatus
+                      ? `${statusLabel(event.fromStatus)} → ${statusLabel(event.toStatus)}`
+                      : statusLabel(event.toStatus)}
+                  </span>{" "}
+                  <span className="text-muted-foreground">
+                    ·{" "}
+                    {formatInZone(event.occurredAt, transport.stops[0]?.location.timezone ?? "UTC")}
+                    {event.actor ? ` · ${event.actor.displayName}` : ""}
+                  </span>
+                </p>
+                {event.note ? <p className="text-muted-foreground">{event.note}</p> : null}
+              </li>
+            ))}
+          </ol>
+        </details>
       </Card>
     </div>
   );

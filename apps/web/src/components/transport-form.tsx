@@ -64,6 +64,40 @@ function Field({
   );
 }
 
+/**
+ * A folded group of optional fields. The fields stay in the form and are sent either way; the group
+ * opens by itself when it already holds a value or an error, so nothing is hidden that matters.
+ */
+function More({
+  title,
+  hint,
+  open,
+  children,
+}: {
+  title: string;
+  hint: string;
+  open: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <details open={open} className="group rounded-control border border-dashed border-border">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
+        <span>
+          <span className="font-display font-semibold">{title}</span>
+          <span className="ml-2 text-sm text-muted-foreground">{hint}</span>
+        </span>
+        <span
+          aria-hidden="true"
+          className="text-xl leading-none text-muted-foreground transition-transform group-open:rotate-45"
+        >
+          +
+        </span>
+      </summary>
+      <div className="space-y-5 px-4 pb-4">{children}</div>
+    </details>
+  );
+}
+
 /** Create or edit a transport with its stops. Times are typed in the time zone of each stop's location. */
 export function TransportForm({
   id,
@@ -167,6 +201,7 @@ export function TransportForm({
 
   const orderStep = (
     <Card className="space-y-5 p-5">
+      <p className="eyebrow">Required</p>
       <div className="grid gap-5 sm:grid-cols-2">
         <Field id="customerId" label="Customer" error={errors["customerId"]}>
           <NativeSelect
@@ -231,35 +266,56 @@ export function TransportForm({
             </NativeSelect>
           </Field>
         ) : null}
-        <Field
-          id="customerReference"
-          label="Customer reference"
-          optional
-          error={errors["customerReference"]}
-        >
-          <Input
-            id="customerReference"
-            name="customerReference"
-            maxLength={80}
-            defaultValue={v.customerReference}
-            autoComplete="off"
-          />
-        </Field>
-        <Field id="purchaseOrder" label="Purchase order" optional error={errors["purchaseOrder"]}>
-          <Input
-            id="purchaseOrder"
-            name="purchaseOrder"
-            maxLength={80}
-            defaultValue={v.purchaseOrder}
-            autoComplete="off"
-          />
-        </Field>
       </div>
+      <More
+        title="Reference numbers"
+        hint="Customer reference and purchase order"
+        open={
+          v.customerReference !== "" ||
+          v.purchaseOrder !== "" ||
+          Boolean(errors["customerReference"] ?? errors["purchaseOrder"])
+        }
+      >
+        <div className="grid gap-5 sm:grid-cols-2">
+          <Field
+            id="customerReference"
+            label="Customer reference"
+            optional
+            error={errors["customerReference"]}
+          >
+            <Input
+              id="customerReference"
+              name="customerReference"
+              maxLength={80}
+              defaultValue={v.customerReference}
+              autoComplete="off"
+            />
+          </Field>
+          <Field id="purchaseOrder" label="Purchase order" optional error={errors["purchaseOrder"]}>
+            <Input
+              id="purchaseOrder"
+              name="purchaseOrder"
+              maxLength={80}
+              defaultValue={v.purchaseOrder}
+              autoComplete="off"
+            />
+          </Field>
+        </div>
+      </More>
     </Card>
   );
 
   const freightStep = (
-    <Card className="space-y-5 p-5">
+    <More
+      title="Freight code and equipment"
+      hint="Optional, for example ITTX02"
+      open={
+        freightCode !== "" ||
+        equipment !== "" ||
+        mode !== "" ||
+        Boolean(errors["freightCode"] ?? errors["equipment"] ?? errors["transportMode"])
+      }
+    >
       <Field
         id="freightCode"
         label="Freight code"
@@ -330,7 +386,7 @@ export function TransportForm({
           </NativeSelect>
         </Field>
       </div>
-    </Card>
+    </More>
   );
 
   const stopsStep = (

@@ -366,6 +366,23 @@ export async function TransportDetailPage({ id, problem }: { id: string; problem
           <Notice>{PROBLEMS[problem]}</Notice>
         </div>
       ) : null}
+      <nav aria-label="On this page" className="mb-5 flex flex-wrap gap-2 text-sm">
+        {[
+          ["#files", "Files"],
+          ["#details", "Details"],
+          ["#stops", "Stops"],
+          ["#links", "Links"],
+          ["#history", "History"],
+        ].map(([href, label]) => (
+          <a
+            key={href}
+            href={href}
+            className="rounded-full border border-border px-3 py-1 font-medium text-muted-foreground hover:border-muted-foreground hover:text-foreground"
+          >
+            {label}
+          </a>
+        ))}
+      </nav>
       {documents?.ok ? (
         <div className="mb-5">
           <DocumentsCard
@@ -399,34 +416,54 @@ export async function TransportDetailPage({ id, problem }: { id: string; problem
           <TransportDetentionCard stops={detentionStops.data.items} />
         </div>
       ) : null}
-      {driverLinks.ok ? (
-        <div className="mt-5">
-          <DriverLinksCard
-            transportId={transport.id}
-            links={driverLinks.data.items}
-            canManage={canManage}
-            timeZone={timeZone}
-          />
+      <details id="links" className="group mt-5 scroll-mt-6 rounded-card border border-border">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-4 [&::-webkit-details-marker]:hidden">
+          <span>
+            <span className="font-display text-lg font-semibold tracking-tight">
+              Links for drivers and customers
+            </span>
+            <span className="ml-2 text-sm text-muted-foreground">
+              Create the driver link and the tracking link here
+            </span>
+          </span>
+          <span
+            aria-hidden="true"
+            className="text-2xl leading-none text-muted-foreground transition-transform group-open:rotate-45"
+          >
+            +
+          </span>
+        </summary>
+        <div className="px-5 pb-5">
+          {driverLinks.ok ? (
+            <div className="mt-5">
+              <DriverLinksCard
+                transportId={transport.id}
+                links={driverLinks.data.items}
+                canManage={canManage}
+                timeZone={timeZone}
+              />
+            </div>
+          ) : (
+            <div className="mt-5">
+              <Notice>The Driver Links could not be loaded right now.</Notice>
+            </div>
+          )}
+          {trackingLinks.ok ? (
+            <div className="mt-5">
+              <TrackingLinksCard
+                transportId={transport.id}
+                links={trackingLinks.data.items}
+                canManage={canManage}
+                timeZone={timeZone}
+              />
+            </div>
+          ) : (
+            <div className="mt-5">
+              <Notice>The customer tracking links could not be loaded right now.</Notice>
+            </div>
+          )}
         </div>
-      ) : (
-        <div className="mt-5">
-          <Notice>The Driver Links could not be loaded right now.</Notice>
-        </div>
-      )}
-      {trackingLinks.ok ? (
-        <div className="mt-5">
-          <TrackingLinksCard
-            transportId={transport.id}
-            links={trackingLinks.data.items}
-            canManage={canManage}
-            timeZone={timeZone}
-          />
-        </div>
-      ) : (
-        <div className="mt-5">
-          <Notice>The customer tracking links could not be loaded right now.</Notice>
-        </div>
-      )}
+      </details>
     </AppShell>
   );
 }

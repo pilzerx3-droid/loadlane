@@ -53,14 +53,16 @@ export function PageHeader({
   actions?: ReactNode;
 }) {
   return (
-    <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
+    <div className="mb-7 flex flex-wrap items-start justify-between gap-4 border-b border-border pb-5">
       <div className="min-w-0">
-        <h1 className="text-[clamp(1.375rem,3vw,1.875rem)] leading-tight font-semibold tracking-tight">
+        <h1 className="text-[clamp(1.75rem,3.8vw,2.5rem)] leading-[1.05] font-bold tracking-tight">
           {title}
         </h1>
-        {description ? <p className="mt-1 text-muted-foreground">{description}</p> : null}
+        {description ? (
+          <div className="mt-2 text-base text-muted-foreground">{description}</div>
+        ) : null}
       </div>
-      {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
+      {actions ? <div className="flex flex-wrap items-center gap-3">{actions}</div> : null}
     </div>
   );
 }

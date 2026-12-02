@@ -13,9 +13,37 @@
     background-color: var(--background);
     color: var(--foreground);
     font-family: var(--font-sans);
-    font-size: 0.90625rem;
-    line-height: 1.5;
+    font-size: 0.9375rem;
+    line-height: 1.55;
     -webkit-font-smoothing: antialiased;
+  }
+
+  /*
+   * Type scale. Headings use the display face and are clearly bigger and heavier than the text;
+   * small labels (eyebrow) are quiet capitals. Pages follow one rule: one primary action in the
+   * accent color, everything else as outline or text.
+   */
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+  h1 {
+    font-weight: 700;
+  }
+  h2,
+  h3 {
+    font-weight: 650;
+  }
+  .eyebrow {
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--muted-foreground);
   }
 
   :focus-visible {
