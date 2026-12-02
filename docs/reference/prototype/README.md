@@ -7,7 +7,7 @@ Two single-file HTML pages that were built with Claude before the product code e
 | `app-prototype.html` | Clickable app demo: Overview, Loads, Documents, Quotes, Carriers, Alerts, Integrations, Driver link. Vanilla JavaScript, data in `localStorage`. | https://claude.ai/artifact/Exwku3pXbwzhdDKkQi3qHy |
 | `landing-page.html`  | Landing page: hero, dashboard mockups, features, pricing, FAQ, waitlist that stores only in the browser.                                         | https://claude.ai/artifact/LXZFz6qEEyJ97fUXW3EmGw |
 
-The landing page was updated on 2026-12-02 (Detention, proof, automation, phone, spot freight, quotes; prices and sample data stay placeholders). Other snapshots taken on 2026-11-27. The published artifacts may have changed since. Open the HTML files in a browser to look at them; they need no server.
+The landing page was updated on 2026-12-02 (Detention, proof, automation, phone, spot freight, quotes, files for customers; seven screens with one animated stage of eight tools; prices and sample data stay placeholders). Other snapshots taken on 2026-11-27. The published artifacts may have changed since. Open the HTML files in a browser to look at them; they need no server.
 
 ## Rules for using them
 
