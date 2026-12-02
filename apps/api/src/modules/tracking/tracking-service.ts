@@ -47,6 +47,15 @@ export interface PublicTrackingView {
     timezone: string;
   }[];
   history: { status: string; occurredAt: string }[];
+  /** Only files staff released to the customer, one by one. Never the others. */
+  documents: {
+    id: string;
+    type: string;
+    filename: string;
+    contentType: string;
+    sizeBytes: number;
+    sharedAt: string;
+  }[];
 }
 
 type Row = Record<string, unknown>;
@@ -190,6 +199,13 @@ export class TrackingService {
         "SELECT to_status, occurred_at FROM transport_event WHERE transport_id = $1 ORDER BY occurred_at, id",
         [transportId],
       );
+      const documents = await client.query<Row>(
+        `SELECT id, type, filename, content_type, size_bytes, shared_with_customer_at
+         FROM document
+         WHERE transport_id = $1 AND deleted_at IS NULL AND shared_with_customer_at IS NOT NULL
+         ORDER BY shared_with_customer_at DESC, id DESC`,
+        [transportId],
+      );
       return {
         reference: `LL-${String(Number(row["number"])).padStart(6, "0")}`,
         customerReference: row["customer_reference"] as string | null,
@@ -207,6 +223,14 @@ export class TrackingService {
         history: events.rows.map((event) => ({
           status: event["to_status"] as string,
           occurredAt: (event["occurred_at"] as Date).toISOString(),
+        })),
+        documents: documents.rows.map((file) => ({
+          id: file["id"] as string,
+          type: file["type"] as string,
+          filename: file["filename"] as string,
+          contentType: file["content_type"] as string,
+          sizeBytes: Number(file["size_bytes"]),
+          sharedAt: (file["shared_with_customer_at"] as Date).toISOString(),
         })),
       };
     });

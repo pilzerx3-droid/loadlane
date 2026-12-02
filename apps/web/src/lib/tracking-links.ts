@@ -38,6 +38,16 @@ export const publicTrackingSchema = z.object({
     }),
   ),
   history: z.array(z.object({ status: z.string(), occurredAt: z.string() })),
+  documents: z.array(
+    z.object({
+      id: z.string(),
+      type: z.string(),
+      filename: z.string(),
+      contentType: z.string(),
+      sizeBytes: z.number(),
+      sharedAt: z.string(),
+    }),
+  ),
 });
 export type PublicTracking = z.infer<typeof publicTrackingSchema>;
 
@@ -113,6 +123,28 @@ export async function revokeTrackingLink(
   if (result.status === 403) return "forbidden";
   if (result.status === 404) return "not_found";
   return "unavailable";
+}
+
+/** Fetches a file the sender released to the customer. The token goes in a header, never in the API address. */
+export async function fetchSharedDocument(
+  apiUrl: string,
+  token: string,
+  documentId: string,
+  fetchFn: typeof fetch = fetch,
+): Promise<{ status: "ok"; response: Response } | { status: "not_found" | "unavailable" }> {
+  let response: Response;
+  try {
+    response = await fetchFn(`${apiUrl}/v1/tracking/documents/${encodeURIComponent(documentId)}`, {
+      headers: { "x-tracking-token": token },
+      cache: "no-store",
+      signal: AbortSignal.timeout(60_000),
+    });
+  } catch {
+    return { status: "unavailable" };
+  }
+  if (response.ok) return { status: "ok", response };
+  if (response.status === 404 || response.status === 400) return { status: "not_found" };
+  return { status: "unavailable" };
 }
 
 export type PublicTrackingResult =

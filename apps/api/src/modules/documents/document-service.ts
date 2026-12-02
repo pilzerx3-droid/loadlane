@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { NotFoundException } from "@nestjs/common";
 import { withTenant } from "@loadlane/db";
 import type pg from "pg";
+import { hashCapabilityToken } from "../../platform/capability-token.ts";
 import type { ObjectStorage } from "../../platform/object-storage.ts";
 import { ValidationFailedError } from "../../platform/validation.ts";
 import { safeFilename, sniffFile } from "./sniff.ts";
@@ -39,6 +40,8 @@ export interface DocumentSummary {
   uploadedBy: { id: string; displayName: string } | null;
   uploadedByDriver: boolean;
   createdAt: string;
+  /** When staff released the file to the customer's tracking page; null means internal only. */
+  sharedWithCustomerAt: string | null;
 }
 
 type Row = Record<string, unknown>;
@@ -60,10 +63,14 @@ function summaryOf(row: Row): DocumentSummary {
           },
     uploadedByDriver: row["uploaded_by_user_id"] === null,
     createdAt: (row["created_at"] as Date).toISOString(),
+    sharedWithCustomerAt:
+      row["shared_with_customer_at"] === null
+        ? null
+        : (row["shared_with_customer_at"] as Date).toISOString(),
   };
 }
 
-const COLUMNS = `d.id, d.transport_id, d.type, d.filename, d.content_type, d.size_bytes, d.uploaded_by_user_id, u.display_name, d.created_at`;
+const COLUMNS = `d.id, d.transport_id, d.type, d.filename, d.content_type, d.size_bytes, d.uploaded_by_user_id, u.display_name, d.created_at, d.shared_with_customer_at`;
 const FROM_DOCUMENT = "document d LEFT JOIN app_user u ON u.id = d.uploaded_by_user_id";
 
 /**
@@ -205,6 +212,85 @@ export class DocumentService {
       const row = result.rows[0];
       if (!row) throw new NotFoundException();
       await this.audit(client, context, "document.downloaded", id, {});
+      return row;
+    });
+    const stored = await this.storage.get(meta["storage_key"] as string);
+    return {
+      filename: meta["filename"] as string,
+      contentType: meta["content_type"] as string,
+      body: stored.body,
+    };
+  }
+
+  /**
+   * Releases a file to the customer's tracking page, or takes it back. Files are internal until staff
+   * release them one by one; nothing is ever shared automatically.
+   */
+  async setShared(context: DocumentContext, id: string, shared: boolean): Promise<DocumentSummary> {
+    return withTenant(this.pool, this.tenant(context), async ({ client }) => {
+      const result = shared
+        ? await client.query(
+            `UPDATE document SET shared_with_customer_at = now(), shared_by_user_id = $2
+             WHERE id = $1 AND deleted_at IS NULL`,
+            [id, context.userId],
+          )
+        : await client.query(
+            `UPDATE document SET shared_with_customer_at = NULL, shared_by_user_id = NULL
+             WHERE id = $1 AND deleted_at IS NULL`,
+            [id],
+          );
+      if (result.rowCount === 0) throw new NotFoundException();
+      await this.audit(
+        client,
+        context,
+        shared ? "document.shared_with_customer" : "document.unshared_from_customer",
+        id,
+        {},
+      );
+      const row = await client.query<Row>(
+        `SELECT ${COLUMNS} FROM ${FROM_DOCUMENT} WHERE d.id = $1`,
+        [id],
+      );
+      return summaryOf(row.rows[0] ?? {});
+    });
+  }
+
+  /**
+   * A customer's download through a tracking link. The file must belong to the link's transport and
+   * must have been released by staff; anything else is a plain 404 so nothing leaks.
+   */
+  async downloadForCustomer(
+    token: unknown,
+    id: string,
+  ): Promise<{ filename: string; contentType: string; body: Buffer }> {
+    if (typeof token !== "string" || token.length < 20 || token.length > 200) {
+      throw new NotFoundException();
+    }
+    const link = await withTenant(
+      this.pool,
+      { trackingTokenHash: hashCapabilityToken(token) },
+      async ({ client }) => {
+        const result = await client.query<Row>(
+          "SELECT organization_id, transport_id FROM tracking_link WHERE revoked_at IS NULL AND expires_at > now()",
+        );
+        return result.rows[0];
+      },
+    );
+    if (!link) throw new NotFoundException();
+    const organizationId = link["organization_id"] as string;
+    const meta = await withTenant(this.pool, { organizationId }, async ({ client }) => {
+      const result = await client.query<Row>(
+        `SELECT filename, content_type, storage_key FROM document
+         WHERE id = $1 AND transport_id = $2 AND deleted_at IS NULL AND shared_with_customer_at IS NOT NULL`,
+        [id, link["transport_id"]],
+      );
+      const row = result.rows[0];
+      if (!row) throw new NotFoundException();
+      await client.query(
+        `INSERT INTO audit_log (organization_id, actor_type, action, entity_type, entity_id, changes)
+         VALUES ($1, 'system', 'document.downloaded_by_customer', 'document', $2, '{}')`,
+        [organizationId, id],
+      );
       return row;
     });
     const stored = await this.storage.get(meta["storage_key"] as string);

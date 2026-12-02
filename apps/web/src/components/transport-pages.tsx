@@ -366,6 +366,20 @@ export async function TransportDetailPage({ id, problem }: { id: string; problem
           <Notice>{PROBLEMS[problem]}</Notice>
         </div>
       ) : null}
+      {documents?.ok ? (
+        <div className="mb-5">
+          <DocumentsCard
+            transportId={transport.id}
+            documents={documents.data.items}
+            canManage={viewer.active.permissions.includes("document:manage")}
+            timeZone={transport.stops[0]?.location.timezone ?? "UTC"}
+          />
+        </div>
+      ) : documents ? (
+        <div className="mb-5">
+          <Notice>The documents could not be loaded right now.</Notice>
+        </div>
+      ) : null}
       <TransportDetailView transport={transport} canManage={canManage} />
       <div className="mt-5">
         <LastPositionCard position={transport.lastPosition} timeZone={timeZone} now={new Date()} />
@@ -378,20 +392,6 @@ export async function TransportDetailPage({ id, problem }: { id: string; problem
             timeZone={timeZone}
             now={new Date()}
           />
-        </div>
-      ) : null}
-      {documents?.ok ? (
-        <div className="mt-5">
-          <DocumentsCard
-            transportId={transport.id}
-            documents={documents.data.items}
-            canManage={viewer.active.permissions.includes("document:manage")}
-            timeZone={transport.stops[0]?.location.timezone ?? "UTC"}
-          />
-        </div>
-      ) : documents ? (
-        <div className="mt-5">
-          <Notice>The documents could not be loaded right now.</Notice>
         </div>
       ) : null}
       {detentionStops?.ok ? (

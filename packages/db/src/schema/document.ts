@@ -48,6 +48,15 @@ export const document = pgTable(
     /** Set for uploads made through a Driver Link (ADR 0015). */
     uploadedByDriverLinkId: uuid("uploaded_by_driver_link_id"),
     createdAt: createdAtColumn(),
+    /**
+     * Set when staff released the file to the customer's tracking page. Null means internal only, which
+     * is the default for every file. Both columns are set together or not at all.
+     */
+    sharedWithCustomerAt: timestamp("shared_with_customer_at", {
+      withTimezone: true,
+      mode: "date",
+    }),
+    sharedByUserId: uuid("shared_by_user_id").references(() => appUser.id),
     deletedAt: timestamp("deleted_at", { withTimezone: true, mode: "date" }),
     deletedByUserId: uuid("deleted_by_user_id").references(() => appUser.id),
   },
@@ -77,6 +86,10 @@ export const document = pgTable(
     check(
       "document_deleted_consistent",
       sql`(${t.deletedAt} IS NULL) = (${t.deletedByUserId} IS NULL)`,
+    ),
+    check(
+      "document_shared_consistent",
+      sql`(${t.sharedWithCustomerAt} IS NULL) = (${t.sharedByUserId} IS NULL)`,
     ),
     index("document_org_transport_idx").on(t.organizationId, t.transportId, t.createdAt),
   ],

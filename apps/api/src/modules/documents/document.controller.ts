@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  Headers,
   HttpCode,
   Inject,
   Param,
@@ -14,9 +15,10 @@ import {
   UseInterceptors,
 } from "@nestjs/common";
 import { FileInterceptor } from "@nestjs/platform-express";
+import { ApiHeader } from "@nestjs/swagger";
 import type { Response } from "express";
 import { z } from "zod";
-import { RequirePermissions } from "../../platform/access.ts";
+import { Public, RequirePermissions } from "../../platform/access.ts";
 import { idParamSchema } from "../../platform/directory-http.ts";
 import { ApiRoute } from "../../platform/openapi.ts";
 import { requireTenant, type TenantRequest } from "../../platform/request-context.ts";
@@ -42,7 +44,12 @@ const summarySchema = z.object({
     .describe("Null when a driver uploaded the file through a Driver Link"),
   uploadedByDriver: z.boolean(),
   createdAt: z.iso.datetime(),
+  sharedWithCustomerAt: z.iso
+    .datetime()
+    .nullable()
+    .describe("When the file was released to the customer's tracking page; null = internal only"),
 });
+const shareBodySchema = z.object({ shared: z.boolean() });
 
 const listSchema = z.object({ items: z.array(summarySchema) });
 const deletedSchema = z.object({ id: z.uuid() });
@@ -106,6 +113,51 @@ export class DocumentController {
   ): Promise<StreamableFile> {
     const file = await this.service.download(contextOf(request), id);
     // The file is served as a download, never rendered by the browser as part of our origin.
+    response.setHeader("Content-Type", file.contentType);
+    response.setHeader(
+      "Content-Disposition",
+      `attachment; filename="${file.filename.replace(/[^\x20-\x7e]/g, "_")}"; filename*=UTF-8''${encodeURIComponent(file.filename)}`,
+    );
+    response.setHeader("X-Content-Type-Options", "nosniff");
+    response.setHeader("Content-Security-Policy", "sandbox; default-src 'none'");
+    response.setHeader("Cache-Control", "private, no-store");
+    return new StreamableFile(file.body);
+  }
+
+  @Post("documents/:id/share")
+  @HttpCode(200)
+  @RequirePermissions("document:manage")
+  @ApiRoute({
+    summary:
+      "Release a file to the customer's tracking page (`shared: true`) or take it back (`shared: false`). Files are internal until released.",
+    response: summarySchema,
+  })
+  share(
+    @Req() request: TenantRequest,
+    @Param("id", new ZodPipe(idParamSchema)) id: string,
+    @Body(new ZodPipe(shareBodySchema)) body: z.infer<typeof shareBodySchema>,
+  ): Promise<DocumentSummary> {
+    return this.service.setShared(contextOf(request), id, body.shared);
+  }
+
+  @Get("tracking/documents/:id")
+  @Public()
+  @ApiHeader({
+    name: "X-Tracking-Token",
+    required: true,
+    description: "The secret token of a tracking link. Never accepted in a URL.",
+  })
+  @ApiRoute({
+    summary:
+      "Download a file that staff released to the customer. Anything else answers 404. The response is the file itself.",
+    response: z.any(),
+  })
+  async downloadForCustomer(
+    @Headers("x-tracking-token") token: unknown,
+    @Param("id", new ZodPipe(idParamSchema)) id: string,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<StreamableFile> {
+    const file = await this.service.downloadForCustomer(token, id);
     response.setHeader("Content-Type", file.contentType);
     response.setHeader(
       "Content-Disposition",

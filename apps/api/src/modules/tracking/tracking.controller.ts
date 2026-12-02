@@ -64,6 +64,16 @@ const viewSchema = z.object({
     }),
   ),
   history: z.array(z.object({ status: z.string(), occurredAt: z.iso.datetime() })),
+  documents: z.array(
+    z.object({
+      id: z.uuid(),
+      type: z.string(),
+      filename: z.string(),
+      contentType: z.string(),
+      sizeBytes: z.number().int(),
+      sharedAt: z.iso.datetime(),
+    }),
+  ),
 });
 
 function contextOf(request: TenantRequest & { id?: unknown }) {

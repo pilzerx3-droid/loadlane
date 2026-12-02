@@ -1,14 +1,18 @@
-import { Download, Trash2 } from "lucide-react";
-import { Button, Card, CardHeader, CardTitle, Input, NativeSelect } from "@loadlane/ui";
-import { deleteDocumentAction, uploadDocumentAction } from "../app/document-actions";
+import { Download, Eye, EyeOff, FileText, Image as ImageIcon, Trash2 } from "lucide-react";
+import { Badge, Button, Card } from "@loadlane/ui";
 import {
-  DOCUMENT_TYPE_LABELS,
-  documentTypeLabel,
-  formatBytes,
-  type DocumentItem,
-} from "../lib/documents";
+  deleteDocumentAction,
+  shareDocumentAction,
+  uploadDocumentAction,
+} from "../app/document-actions";
+import { documentTypeLabel, formatBytes, type DocumentItem } from "../lib/documents";
+import { DocumentDropzone } from "./document-dropzone";
 
-/** Files attached to a transport: list, download, and (for people who may) upload and remove. */
+/**
+ * Files of a transport. This is the card people hand on to customers, so it sits at the top of the
+ * page: a large upload area, then one tile per file with download, release-to-customer and remove.
+ * Files are internal until staff release them one by one.
+ */
 export function DocumentsCard({
   transportId,
   documents,
@@ -20,7 +24,6 @@ export function DocumentsCard({
   canManage: boolean;
   timeZone: string;
 }) {
-  const upload = uploadDocumentAction.bind(null, transportId);
   const format = new Intl.DateTimeFormat("en-US", {
     timeZone,
     year: "numeric",
@@ -29,87 +32,107 @@ export function DocumentsCard({
     hour: "numeric",
     minute: "2-digit",
   });
+  const sharedCount = documents.filter((document) => document.sharedWithCustomerAt).length;
   return (
-    <Card className="p-5">
-      <CardHeader>
-        <CardTitle>Documents</CardTitle>
-      </CardHeader>
-
-      {documents.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No documents attached yet.</p>
-      ) : (
-        <ul className="divide-y divide-border">
-          {documents.map((document) => (
-            <li
-              key={document.id}
-              className="flex flex-wrap items-center justify-between gap-3 py-2.5"
-            >
-              <div className="min-w-0 text-sm">
-                <a
-                  href={`/documents/${document.id}/download`}
-                  className="inline-flex items-center gap-1.5 font-medium hover:underline"
-                >
-                  <Download aria-hidden="true" className="size-4" />
-                  <span className="truncate">{document.filename}</span>
-                </a>
-                <p className="text-muted-foreground">
-                  {documentTypeLabel(document.type)} · {formatBytes(document.sizeBytes)} ·{" "}
-                  {format.format(new Date(document.createdAt))} ·{" "}
-                  {document.uploadedBy?.displayName ?? "Driver (via link)"}
-                </p>
-              </div>
-              {canManage ? (
-                <form action={deleteDocumentAction.bind(null, transportId, document.id)}>
-                  <Button type="submit" variant="ghost" size="sm">
-                    <Trash2 aria-hidden="true" /> Remove
-                  </Button>
-                </form>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      )}
+    <Card id="files" className="scroll-mt-6 space-y-4 border-accent/60 p-5 sm:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-3">
+          <h2 className="text-xl font-semibold tracking-tight">Files</h2>
+          <Badge variant="positive" className="text-sm font-semibold">
+            {documents.length}
+          </Badge>
+        </div>
+        <p className="text-sm text-muted-foreground">
+          {documents.length === 0
+            ? "Nothing attached yet"
+            : `${sharedCount} of ${documents.length} visible to the customer`}
+        </p>
+      </div>
 
       {canManage ? (
-        <form
-          action={upload}
-          className="mt-5 flex flex-wrap items-end gap-3 border-t border-border pt-4"
-        >
-          <div>
-            <label htmlFor="document-type" className="mb-1 block text-[13px] font-semibold">
-              Type
-            </label>
-            <NativeSelect
-              id="document-type"
-              name="type"
-              className="w-auto"
-              defaultValue="proof_of_delivery"
-            >
-              {Object.entries(DOCUMENT_TYPE_LABELS).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </NativeSelect>
-          </div>
-          <div className="min-w-48 flex-1">
-            <label htmlFor="document-file" className="mb-1 block text-[13px] font-semibold">
-              File
-            </label>
-            <Input
-              id="document-file"
-              name="file"
-              type="file"
-              required
-              accept=".pdf,.jpg,.jpeg,.png,.webp,.heic,application/pdf,image/*"
-              className="h-auto py-2"
-            />
-          </div>
-          <Button type="submit">Upload</Button>
-          <p className="basis-full text-xs text-muted-foreground">
-            PDF, JPEG, PNG, WebP or HEIC, up to 10 MB.
-          </p>
-        </form>
+        <DocumentDropzone action={uploadDocumentAction.bind(null, transportId)} />
+      ) : null}
+
+      {documents.length === 0 ? (
+        !canManage ? (
+          <p className="text-sm text-muted-foreground">No documents attached yet.</p>
+        ) : null
+      ) : (
+        <ul className="grid gap-3 sm:grid-cols-2">
+          {documents.map((document) => {
+            const isImage = document.contentType.startsWith("image/");
+            const shared = document.sharedWithCustomerAt !== null;
+            const Icon = isImage ? ImageIcon : FileText;
+            return (
+              <li
+                key={document.id}
+                className="flex min-w-0 flex-col gap-3 rounded-control border border-border p-3"
+              >
+                <div className="flex min-w-0 items-start gap-3">
+                  <span className="flex size-11 shrink-0 items-center justify-center rounded-control bg-muted">
+                    <Icon aria-hidden="true" className="size-5" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <a
+                      href={`/documents/${document.id}/download`}
+                      className="block truncate font-semibold hover:underline"
+                      title={document.filename}
+                    >
+                      {document.filename}
+                    </a>
+                    <p className="text-xs text-muted-foreground">
+                      {documentTypeLabel(document.type)} · {formatBytes(document.sizeBytes)} ·{" "}
+                      {format.format(new Date(document.createdAt))}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {document.uploadedBy?.displayName ?? "Driver (via link)"}
+                    </p>
+                  </div>
+                  <Badge variant={shared ? "positive" : "neutral"}>
+                    {shared ? "Customer can see" : "Internal"}
+                  </Badge>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button asChild size="sm" variant="outline">
+                    <a href={`/documents/${document.id}/download`}>
+                      <Download aria-hidden="true" /> Download
+                    </a>
+                  </Button>
+                  {canManage ? (
+                    <>
+                      <form
+                        action={shareDocumentAction.bind(null, transportId, document.id, !shared)}
+                      >
+                        <Button type="submit" size="sm" variant={shared ? "ghost" : "solid"}>
+                          {shared ? (
+                            <>
+                              <EyeOff aria-hidden="true" /> Hide from customer
+                            </>
+                          ) : (
+                            <>
+                              <Eye aria-hidden="true" /> Share with customer
+                            </>
+                          )}
+                        </Button>
+                      </form>
+                      <form action={deleteDocumentAction.bind(null, transportId, document.id)}>
+                        <Button type="submit" variant="ghost" size="sm">
+                          <Trash2 aria-hidden="true" /> Remove
+                        </Button>
+                      </form>
+                    </>
+                  ) : null}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {documents.length > 0 && canManage ? (
+        <p className="text-xs text-muted-foreground">
+          Shared files appear on the customer's tracking page. Create a tracking link below if the
+          customer does not have one yet.
+        </p>
       ) : null}
     </Card>
   );

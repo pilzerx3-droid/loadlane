@@ -127,6 +127,7 @@ export function DriverConsole({
   return (
     <div className="space-y-5">
       <DriverJobView job={job} />
+      <DriverUpload token={token} />
       {detention?.enabled ? (
         <DriverDetention token={token} initial={detention} sharing={sharing} />
       ) : null}
@@ -186,8 +187,6 @@ export function DriverConsole({
       ) : (
         <Notice>This transport is finished. Thank you.</Notice>
       )}
-
-      <DriverUpload token={token} />
 
       {job.nextStatuses.length > 0 ? (
         <Card className="space-y-3 p-4" aria-label="Report a status">

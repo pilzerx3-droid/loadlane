@@ -25,7 +25,7 @@ export default async function TrackingPage({ params }: { params: Promise<{ token
   return (
     <main className="mx-auto w-full max-w-lg px-4 py-8">
       {result.ok ? (
-        <PublicTrackingView tracking={result.data} />
+        <PublicTrackingView tracking={result.data} token={token} />
       ) : (
         <Notice>{MESSAGES[result.reason]}</Notice>
       )}

@@ -4,6 +4,8 @@ import {
   formatWindow,
   isTransportStatus,
 } from "@loadlane/shared";
+import { Download } from "lucide-react";
+import { documentTypeLabel, formatBytes } from "../lib/documents";
 import type { PublicTracking } from "../lib/tracking-links";
 
 function label(status: string): string {
@@ -11,7 +13,13 @@ function label(status: string): string {
 }
 
 /** What a customer sees: status, planned windows and history. No prices, no carrier, no position. */
-export function PublicTrackingView({ tracking }: { tracking: PublicTracking }) {
+export function PublicTrackingView({
+  tracking,
+  token,
+}: {
+  tracking: PublicTracking;
+  token: string;
+}) {
   const zone = tracking.stops[0]?.timezone ?? "UTC";
   return (
     <div className="space-y-6">
@@ -27,6 +35,33 @@ export function PublicTrackingView({ tracking }: { tracking: PublicTracking }) {
           {label(tracking.status)}
         </p>
       </div>
+
+      {tracking.documents.length > 0 ? (
+        <section
+          aria-label="Documents"
+          className="space-y-3 rounded-card border-2 border-accent/70 bg-accent/10 p-4"
+        >
+          <h2 className="text-lg font-semibold">Documents for you</h2>
+          <ul className="space-y-2">
+            {tracking.documents.map((file) => (
+              <li key={file.id}>
+                <a
+                  href={`/t/${encodeURIComponent(token)}/documents/${file.id}`}
+                  className="flex items-center gap-3 rounded-control border border-border bg-card p-3 text-sm hover:border-muted-foreground"
+                >
+                  <Download aria-hidden="true" className="size-5 shrink-0" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-semibold">{file.filename}</span>
+                    <span className="text-muted-foreground">
+                      {documentTypeLabel(file.type)} · {formatBytes(file.sizeBytes)}
+                    </span>
+                  </span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       <section aria-label="Stops" className="space-y-3">
         <h2 className="text-lg font-semibold">Planned stops</h2>

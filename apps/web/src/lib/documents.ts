@@ -23,6 +23,7 @@ export const documentListSchema = z.object({
       uploadedBy: z.object({ id: z.string(), displayName: z.string() }).nullable(),
       uploadedByDriver: z.boolean(),
       createdAt: z.string(),
+      sharedWithCustomerAt: z.string().nullable(),
     }),
   ),
 });
@@ -108,6 +109,32 @@ export async function uploadDocument(
     return first?.code === "unsupported_file_type" ? "unsupported" : "missing";
   }
   deps.log(`Uploading a document failed with HTTP ${response.status}`);
+  return "unavailable";
+}
+
+/** Releases a file to the customer's tracking page, or takes it back. Files are internal by default. */
+export async function setDocumentShared(
+  sessionId: string | undefined,
+  documentId: string,
+  shared: boolean,
+  deps: AuthDeps,
+  fetchFn: typeof fetch = fetch,
+): Promise<DocumentResult> {
+  const session = await sessionOf(sessionId, deps);
+  if (!session) return "signed_out";
+  const result = await apiRequest({
+    apiUrl: deps.config.apiUrl,
+    accessToken: session.accessToken,
+    organizationId: session.organizationId,
+    path: `/v1/documents/${documentId}/share`,
+    json: { shared },
+    schema: z.object({ id: z.string() }),
+    fetchFn,
+  });
+  if (result.ok) return "done";
+  if (result.status === 401) return "signed_out";
+  if (result.status === 403) return "forbidden";
+  if (result.status === 404) return "not_found";
   return "unavailable";
 }
 

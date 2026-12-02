@@ -3,6 +3,7 @@ import type { AuthDeps } from "./auth-routes";
 import {
   createTrackingLink,
   fetchPublicTracking,
+  fetchSharedDocument,
   revokeTrackingLink,
   trackingUrl,
 } from "./tracking-links";
@@ -112,6 +113,7 @@ describe("tracking links", () => {
             status: "planned",
             stops: [],
             history: [],
+            documents: [],
           }),
           { status: 200 },
         ),
@@ -121,6 +123,26 @@ describe("tracking links", () => {
     expect(result.ok).toBe(true);
     expect(seen?.token).toBe("secret-token");
     expect(seen?.url).toBe("http://api.test/v1/tracking/view");
+  });
+
+  it("fetches a released file with the token in a header only", async () => {
+    let seen: { url: string; token: string | null } | undefined;
+    const spy: typeof fetch = (input, init) => {
+      seen = {
+        url: typeof input === "string" ? input : "",
+        token: new Headers(init?.headers).get("x-tracking-token"),
+      };
+      return Promise.resolve(new Response("%PDF", { status: 200 }));
+    };
+    const id = "11111111-1111-4111-8111-111111111111";
+    const result = await fetchSharedDocument("http://api.test", "secret-token", id, spy);
+    expect(result.status).toBe("ok");
+    expect(seen?.token).toBe("secret-token");
+    expect(seen?.url).toBe(`http://api.test/v1/tracking/documents/${id}`);
+    const missing = await fetchSharedDocument("http://api.test", "t", id, () =>
+      Promise.resolve(new Response("", { status: 404 })),
+    );
+    expect(missing.status).toBe("not_found");
   });
 
   it("maps public failures", async () => {

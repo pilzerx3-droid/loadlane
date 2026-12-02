@@ -446,3 +446,97 @@ describe("without storage", () => {
     }
   });
 });
+
+describe("sharing files with the customer", () => {
+  async function trackingToken(w: Workspace): Promise<string> {
+    const created = await body(
+      await api.call(`/v1/transports/${w.transportId}/tracking-links`, { ...w.as, json: {} }),
+    );
+    return String(created["token"]);
+  }
+  const customerView = (token: string) =>
+    fetch(`${api.baseUrl}/v1/tracking/view`, { headers: { "x-tracking-token": token } });
+  const customerDownload = (token: string, id: string) =>
+    fetch(`${api.baseUrl}/v1/tracking/documents/${id}`, { headers: { "x-tracking-token": token } });
+  const share = (w: Workspace, id: string, shared: boolean, as = w.as) =>
+    api.call(`/v1/documents/${id}/share`, { ...as, json: { shared } });
+
+  it("keeps every file internal until staff release it, then shows and serves only that file", async () => {
+    const w = await workspace();
+    const released = await uploadPdf(w, "released.pdf");
+    const internal = await uploadPdf(w, "internal.pdf");
+    const token = await trackingToken(w);
+
+    // Nothing is shared by default.
+    expect(released["sharedWithCustomerAt"]).toBeNull();
+    expect(((await body(await customerView(token)))["documents"] as Json[]).length).toBe(0);
+    expect((await customerDownload(token, String(released["id"]))).status).toBe(404);
+
+    const shared = await body(await share(w, String(released["id"]), true));
+    expect(shared["sharedWithCustomerAt"]).not.toBeNull();
+
+    const page = await body(await customerView(token));
+    const files = page["documents"] as Json[];
+    expect(files.map((file) => file["filename"])).toEqual(["released.pdf"]);
+    expect(JSON.stringify(page)).not.toContain("internal.pdf");
+
+    const download = await customerDownload(token, String(released["id"]));
+    expect(download.status).toBe(200);
+    expect(download.headers.get("content-disposition")).toContain("attachment");
+    expect(download.headers.get("cache-control")).toBe("private, no-store");
+    expect(Buffer.from(await download.arrayBuffer()).equals(PDF)).toBe(true);
+    // An internal file of the same transport stays out of reach.
+    expect((await customerDownload(token, String(internal["id"]))).status).toBe(404);
+
+    // Taking it back closes it again.
+    await share(w, String(released["id"]), false);
+    expect((await customerDownload(token, String(released["id"]))).status).toBe(404);
+    expect(((await body(await customerView(token)))["documents"] as Json[]).length).toBe(0);
+  });
+
+  it("needs a valid, active link and never crosses organizations", async () => {
+    const a = await workspace();
+    const b = await workspace();
+    const docA = await uploadPdf(a);
+    await share(a, String(docA["id"]), true);
+    const tokenA = await trackingToken(a);
+    const tokenB = await trackingToken(b);
+
+    expect((await customerDownload("x".repeat(40), String(docA["id"]))).status).toBe(404);
+    expect((await customerDownload("", String(docA["id"]))).status).toBe(404);
+    // A link of organization B cannot fetch organization A's released file.
+    expect((await customerDownload(tokenB, String(docA["id"]))).status).toBe(404);
+    expect((await customerDownload(tokenA, String(docA["id"]))).status).toBe(200);
+
+    // Organization B cannot release organization A's file.
+    expect((await share(b, String(docA["id"]), true)).status).toBe(404);
+
+    // A revoked link serves nothing.
+    const links = await body(
+      await api.call(`/v1/transports/${a.transportId}/tracking-links`, a.as),
+    );
+    const linkId = String(((links["items"] as Json[])[0] as Json)["id"]);
+    await api.call(`/v1/tracking-links/${linkId}/revoke`, { ...a.as, json: {} });
+    expect((await customerDownload(tokenA, String(docA["id"]))).status).toBe(404);
+  });
+
+  it("is a manager action, is audited, and a deleted file is no longer served", async () => {
+    const w = await workspace();
+    const doc = await uploadPdf(w);
+    const sales = await memberOf(w, "sales");
+    expect((await share(w, String(doc["id"]), true, sales)).status).toBe(403);
+    expect((await share(w, String(doc["id"]), true)).status).toBe(200);
+    const token = await trackingToken(w);
+    expect((await customerDownload(token, String(doc["id"]))).status).toBe(200);
+    const audit = await api.ownerRows(
+      "SELECT action FROM audit_log WHERE entity_id = $1 ORDER BY occurred_at, id",
+      [doc["id"]],
+    );
+    const actions = audit.map((row) => String(row["action"]));
+    expect(actions).toContain("document.shared_with_customer");
+    expect(actions).toContain("document.downloaded_by_customer");
+
+    await api.call(`/v1/documents/${String(doc["id"])}`, { ...w.as, method: "DELETE" });
+    expect((await customerDownload(token, String(doc["id"]))).status).toBe(404);
+  });
+});
