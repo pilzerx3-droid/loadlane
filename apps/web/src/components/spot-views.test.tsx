@@ -33,6 +33,7 @@ const detail: TenderDetail = {
   ...summary,
   targetPriceCents: 90_000,
   notes: null,
+  carrierNotes: null,
   awardedAt: null,
   awardedBy: null,
   stops: [

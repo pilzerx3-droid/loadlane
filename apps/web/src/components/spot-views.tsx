@@ -16,8 +16,9 @@ import {
   ROW_LINK_CLASS,
   Fold,
 } from "@loadlane/ui";
-import { awardBidAction, cancelTenderAction, enterBidAction } from "../app/spot-actions";
+import { cancelTenderAction, enterBidAction } from "../app/spot-actions";
 import type { TenderDetail, TenderSummary } from "../lib/spot";
+import { AwardControl } from "./spot-award-control";
 
 export const SPOT_PROBLEMS: Record<string, string> = {
   invalid: "These values were not accepted. Enter a price in dollars, for example 850.",
@@ -26,6 +27,8 @@ export const SPOT_PROBLEMS: Record<string, string> = {
   not_offerable: "The transport has changed and can no longer be assigned from this offer.",
   forbidden: "You do not have permission to change spot freight offers.",
   not_found: "This offer no longer exists.",
+  mail_unconfigured:
+    "E-mail is not set up on this server, so nothing was awarded. Award without the e-mail option, or set up e-mail first.",
   unavailable: "Loadlane could not save this right now. Please try again in a moment.",
 };
 
@@ -142,6 +145,12 @@ export function TenderDetailView({
             </li>
           ))}
         </ul>
+        {tender.carrierNotes ? (
+          <p className="text-sm">
+            <span className="text-muted-foreground">Information for carriers: </span>
+            {tender.carrierNotes}
+          </p>
+        ) : null}
         {tender.targetPriceCents !== null ? (
           <p className="text-sm">
             Your target price:{" "}
@@ -200,18 +209,12 @@ export function TenderDetailView({
                     <TableCell>{BID_STATUS[bid.status]}</TableCell>
                     <TableCell>
                       {canManage && open && bid.status === "submitted" ? (
-                        <form action={awardBidAction.bind(null, tender.id)} className="flex gap-2">
-                          <input type="hidden" name="bidId" value={bid.id} />
-                          <Input
-                            name="note"
-                            aria-label="Reason (optional)"
-                            placeholder="Reason"
-                            className="h-8 w-32"
-                          />
-                          <Button type="submit" size="sm" variant="solid">
-                            Award
-                          </Button>
-                        </form>
+                        <AwardControl
+                          tenderId={tender.id}
+                          bidId={bid.id}
+                          carrierName={bid.carrier.name}
+                          priceCents={bid.priceCents}
+                        />
                       ) : null}
                     </TableCell>
                   </TableRow>

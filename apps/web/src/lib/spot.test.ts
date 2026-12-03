@@ -17,6 +17,10 @@ const offer = {
   responseDeadline: "2030-12-01T20:00:00.000Z",
   weightLb: null,
   pieces: null,
+  equipment: null,
+  transportMode: null,
+  freightCode: null,
+  carrierNotes: null,
   stops: [],
   yourBid: null,
 };

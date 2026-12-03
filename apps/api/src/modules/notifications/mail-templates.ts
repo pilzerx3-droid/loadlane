@@ -111,3 +111,55 @@ export function quoteMail(input: {
     ].join("\n"),
   };
 }
+
+/**
+ * Tells the dispatcher that a carrier sent a price. The price is shown to the people who run the
+ * offer, never to other carriers. The link opens the offer after signing in.
+ */
+export function spotBidReceivedMail(input: {
+  reference: string;
+  origin: string;
+  destination: string;
+  carrierName: string;
+  price: string;
+  link: string;
+}): MailContent {
+  return {
+    subject: `New bid on ${input.reference}: ${input.price} from ${input.carrierName}`,
+    text: [
+      `${input.carrierName} sent a bid for ${input.reference} (${input.origin} to ${input.destination}): ${input.price}.`,
+      "",
+      "Compare all bids and decide here (sign-in required):",
+      input.link,
+    ].join("\n"),
+  };
+}
+
+/** Tells an invited carrier how the decision went. Never mentions a price or another carrier. */
+export function spotAwardMail(input: {
+  senderName: string;
+  carrierName: string;
+  reference: string;
+  origin: string;
+  destination: string;
+  selected: boolean;
+}): MailContent {
+  return {
+    subject: input.selected
+      ? `Your bid was selected: ${input.reference}`
+      : `Decision on freight offer ${input.reference}`,
+    text: input.selected
+      ? [
+          `Hello ${input.carrierName},`,
+          "",
+          `${input.senderName} selected your bid for the shipment from ${input.origin} to ${input.destination} (${input.reference}).`,
+          "You will receive the next steps from them directly.",
+        ].join("\n")
+      : [
+          `Hello ${input.carrierName},`,
+          "",
+          `Thank you for your bid on ${input.reference} (${input.origin} to ${input.destination}).`,
+          `${input.senderName} decided on another option this time.`,
+        ].join("\n"),
+  };
+}

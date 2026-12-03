@@ -51,6 +51,8 @@ export const spotTender = pgTable(
     /** The shipper's own target price in cents. Internal: never shown to carriers. */
     targetPriceCents: bigint("target_price_cents", { mode: "number" }),
     notes: text("notes"),
+    /** Information for the invited carriers (vehicle needs, loading hints). Shown on their link page. */
+    carrierNotes: text("carrier_notes"),
     awardedAt: timestamp("awarded_at", { withTimezone: true, mode: "date" }),
     awardedByUserId: uuid("awarded_by_user_id").references(() => appUser.id),
     closedAt: timestamp("closed_at", { withTimezone: true, mode: "date" }),

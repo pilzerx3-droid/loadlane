@@ -4,7 +4,14 @@ import type pg from "pg";
 import type { MailMessage, MailProvider } from "../../platform/mail.ts";
 
 export type MailKind =
-  "tracking_link" | "spot_invitation" | "quote" | "alert" | "detention_notice" | "detention_claim";
+  | "tracking_link"
+  | "spot_invitation"
+  | "spot_bid_received"
+  | "spot_award"
+  | "quote"
+  | "alert"
+  | "detention_notice"
+  | "detention_claim";
 
 export interface MailContext {
   organizationId: string;

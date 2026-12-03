@@ -412,6 +412,7 @@ export async function seedDemo(pool: pg.Pool, target: DemoTarget): Promise<DemoS
     responseDeadline: deadline,
     targetPriceCents: 285000,
     carrierIds,
+    newCarriers: [],
     notes: `${DEMO_PREFIX}open offer`,
   });
   await spot.enterBid(context, open.id, carrier(0), 301500, "Demo bid");
@@ -421,6 +422,7 @@ export async function seedDemo(pool: pg.Pool, target: DemoTarget): Promise<DemoS
     responseDeadline: deadline,
     targetPriceCents: 520000,
     carrierIds: [carrier(0), carrier(2)],
+    newCarriers: [],
     notes: `${DEMO_PREFIX}awarded offer`,
   });
   await spot.enterBid(context, second.id, carrier(0), 545000, "Demo bid");

@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  ForbiddenException,
   Get,
   Headers,
   HttpCode,
@@ -19,6 +20,7 @@ import { requireTenant, type TenantRequest } from "../../platform/request-contex
 import { ZodPipe } from "../../platform/validation.ts";
 import {
   awardSchema,
+  awardedSchema,
   carrierBidSchema,
   carrierOfferSchema,
   createTenderSchema,
@@ -44,6 +46,8 @@ import { z as zod } from "zod";
 const replyDraftResponse = zod.looseObject({});
 import {
   MAIL_SERVICE,
+  spotAwardMail,
+  spotBidReceivedMail,
   spotInvitationMail,
   usDate,
   type MailService,
@@ -136,6 +140,17 @@ export class SpotController {
     @Body(new ZodPipe(createTenderSchema)) body: z.output<typeof createTenderSchema>,
   ): Promise<CreatedTender> {
     const context = contextOf(request);
+    // Saving a new carrier is a carrier action: it needs its own permission on top of spot:manage.
+    if (
+      body.newCarriers.length > 0 &&
+      !requireTenant(request).tenant.permissions.has("carrier:manage")
+    ) {
+      throw new ForbiddenException({
+        statusCode: 403,
+        code: "forbidden",
+        message: "Your roles do not allow adding carriers.",
+      });
+    }
     if (body.sendEmail) this.mail.assertConfigured();
     const created = await this.service.create(context, body);
     if (!body.sendEmail) return created;
@@ -228,14 +243,45 @@ export class SpotController {
     summary:
       "Award a bid. The carrier is set on the transport, which becomes assigned; other bids are rejected. Always your decision.",
     body: awardSchema,
-    response: tenderDetailSchema,
+    response: awardedSchema,
   })
-  award(
+  async award(
     @Req() request: TenantRequest,
     @Param("id", new ZodPipe(idParamSchema)) id: string,
     @Body(new ZodPipe(awardSchema)) body: z.output<typeof awardSchema>,
-  ): Promise<TenderDetail> {
-    return this.service.award(contextOf(request), id, body.bidId, body.note);
+  ): Promise<TenderDetail & { mail?: z.output<typeof invitationMailSchema>[] }> {
+    const context = contextOf(request);
+    if (body.notifyCarriers) this.mail.assertConfigured(); // fail before anything is awarded
+    const awarded = await this.service.award(context, id, body.bidId, body.note);
+    if (!body.notifyCarriers) return awarded;
+    // Every invited carrier hears the outcome. The mail names no price and no other carrier.
+    const senderName = await this.mail.senderName(context);
+    const mail: z.output<typeof invitationMailSchema>[] = [];
+    for (const recipient of await this.service.awardRecipients(context, id)) {
+      if (!recipient.email) {
+        mail.push({
+          carrierId: recipient.carrierId,
+          status: "skipped",
+          errorCode: "no_contact_email",
+        });
+        continue;
+      }
+      const content = spotAwardMail({
+        senderName,
+        carrierName: recipient.name,
+        reference: awarded.transport.reference,
+        origin: awarded.origin,
+        destination: awarded.destination,
+        selected: recipient.selected,
+      });
+      const outcome = await this.mail.send(context, {
+        kind: "spot_award",
+        relatedId: awarded.id,
+        message: { to: recipient.email, ...content },
+      });
+      mail.push({ carrierId: recipient.carrierId, ...outcome });
+    }
+    return { ...awarded, mail };
   }
 
   @Post(":id/cancel")
@@ -263,7 +309,10 @@ const tokenHeader = ApiHeader({
 /** What an invited carrier does through its link. Public in the sense of ADR 0010; the token is checked on every call. */
 @Controller("v1/spot")
 export class SpotCarrierController {
-  constructor(@Inject(SPOT_CARRIER_SERVICE) private readonly service: SpotCarrierService) {}
+  constructor(
+    @Inject(SPOT_CARRIER_SERVICE) private readonly service: SpotCarrierService,
+    @Inject(MAIL_SERVICE) private readonly mail: MailService,
+  ) {}
 
   @Get("offer")
   @Public()
@@ -287,11 +336,43 @@ export class SpotCarrierController {
     body: carrierBidSchema,
     response: carrierOfferSchema,
   })
-  bid(
+  async bid(
     @Headers("x-spot-token") token: unknown,
     @Body(new ZodPipe(carrierBidSchema)) body: z.output<typeof carrierBidSchema>,
   ): Promise<CarrierOffer> {
-    return this.service.submit(token, body.priceCents, body.note);
+    const offer = await this.service.submit(token, body.priceCents, body.note);
+    await this.tellDispatcher(token);
+    return offer;
+  }
+
+  /**
+   * Tells whoever created the offer that a bid arrived (price included: it goes to the shipper
+   * only). Best effort: a missing mail setup or a failed send never fails the carrier's bid.
+   */
+  private async tellDispatcher(token: unknown): Promise<void> {
+    if (!this.mail.configured) return;
+    try {
+      const notice = await this.service.bidNotice(token);
+      if (!notice) return;
+      const content = spotBidReceivedMail({
+        reference: notice.reference,
+        origin: notice.origin,
+        destination: notice.destination,
+        carrierName: notice.carrierName,
+        price: `$${(notice.priceCents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+        link: `${this.mail.appUrl}/spot/${notice.tenderId}`,
+      });
+      await this.mail.send(
+        { organizationId: notice.organizationId, userId: notice.creatorUserId },
+        {
+          kind: "spot_bid_received",
+          relatedId: notice.tenderId,
+          message: { to: notice.creatorEmail, ...content },
+        },
+      );
+    } catch {
+      // The bid itself is stored; the notice is a convenience.
+    }
   }
 
   @Post("bid/withdraw")

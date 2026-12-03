@@ -33,6 +33,11 @@ export function SpotNewForm({
   const [state, action, pending] = useActionState(createTenderAction, {} as CreateTenderState);
   const [selected, setSelected] = useState<string[]>([]);
   const [deadline, setDeadline] = useState(defaultDeadline);
+  const [fresh, setFresh] = useState([
+    { name: "", email: "" },
+    { name: "", email: "" },
+    { name: "", email: "" },
+  ]);
 
   if (state.links && state.tenderId) {
     return (
@@ -76,8 +81,10 @@ export function SpotNewForm({
     );
   }
 
+  const hasFresh = fresh.some((row) => row.name.trim() !== "" || row.email.trim() !== "");
+  const freshReady = fresh.some((row) => row.name.trim() !== "" && row.email.includes("@"));
   const requirements: Requirement[] = [
-    { label: "at least one carrier", done: selected.length > 0 },
+    { label: "at least one carrier", done: selected.length > 0 || freshReady },
     { label: "the bid deadline", done: deadline !== "" },
   ];
 
@@ -97,7 +104,7 @@ export function SpotNewForm({
             id: "carriers",
             title: "Carriers",
             hint: `Offering transport ${transportReference}. Choose who may bid. Nothing is awarded automatically.`,
-            done: selected.length > 0,
+            done: selected.length > 0 || freshReady,
             children: (
               <Card className="space-y-4 p-5">
                 {carriers.length === 0 ? (
@@ -136,6 +143,80 @@ export function SpotNewForm({
                     ))}
                   </ul>
                 )}
+                <details
+                  open={hasFresh || carriers.length === 0}
+                  className="group rounded-control border border-dashed border-border"
+                >
+                  <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
+                    <span>
+                      <span className="font-display font-semibold">
+                        Invite someone who is not saved yet
+                      </span>
+                      <span className="ml-2 text-sm text-muted-foreground">
+                        Name and e-mail; saved as a carrier
+                      </span>
+                    </span>
+                    <span
+                      aria-hidden="true"
+                      className="text-xl leading-none text-muted-foreground transition-transform group-open:rotate-45"
+                    >
+                      +
+                    </span>
+                  </summary>
+                  <div className="space-y-3 px-4 pb-4">
+                    {fresh.map((row, index) => (
+                      <div key={index} className="grid gap-3 sm:grid-cols-2">
+                        <div>
+                          <label
+                            htmlFor={`new-carrier-name-${index}`}
+                            className="mb-1 block text-[13px] font-semibold"
+                          >
+                            Carrier name
+                          </label>
+                          <Input
+                            id={`new-carrier-name-${index}`}
+                            name="newCarrierName"
+                            autoComplete="off"
+                            value={row.name}
+                            onChange={(event) =>
+                              setFresh((rows) =>
+                                rows.map((r, i) =>
+                                  i === index ? { ...r, name: event.target.value } : r,
+                                ),
+                              )
+                            }
+                          />
+                        </div>
+                        <div>
+                          <label
+                            htmlFor={`new-carrier-email-${index}`}
+                            className="mb-1 block text-[13px] font-semibold"
+                          >
+                            E-mail for the link
+                          </label>
+                          <Input
+                            id={`new-carrier-email-${index}`}
+                            name="newCarrierEmail"
+                            type="email"
+                            autoComplete="off"
+                            value={row.email}
+                            onChange={(event) =>
+                              setFresh((rows) =>
+                                rows.map((r, i) =>
+                                  i === index ? { ...r, email: event.target.value } : r,
+                                ),
+                              )
+                            }
+                          />
+                        </div>
+                      </div>
+                    ))}
+                    <p className="text-xs text-muted-foreground">
+                      Tick the e-mail option in the next step to send each new carrier its link
+                      right away.
+                    </p>
+                  </div>
+                </details>
               </Card>
             ),
           },
@@ -175,6 +256,27 @@ export function SpotNewForm({
                   <input type="checkbox" name="sendEmail" />
                   E-mail each carrier its link (to the contact address stored on the carrier)
                 </label>
+                <div>
+                  <label
+                    htmlFor="spot-carrier-notes"
+                    className="mb-1 block text-[13px] font-semibold"
+                  >
+                    Information for the carriers (optional, they see it)
+                  </label>
+                  <textarea
+                    id="spot-carrier-notes"
+                    name="carrierNotes"
+                    rows={3}
+                    maxLength={1000}
+                    placeholder="For example: tarp needed, dock opens at 7 AM, no help with loading."
+                    className="w-full rounded-control border border-border bg-card px-3 py-2 text-sm"
+                  />
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Carriers also see the vehicle type and freight code of the transport, the
+                    cities, the time windows, the weight and the pieces. Never the customer or the
+                    exact addresses.
+                  </p>
+                </div>
                 <div>
                   <label htmlFor="spot-notes" className="mb-1 block text-[13px] font-semibold">
                     Internal notes (optional)

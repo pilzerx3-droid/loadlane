@@ -29,7 +29,9 @@ export interface CreateTenderState {
 const CREATE_MESSAGES = {
   mail_unconfigured:
     "E-mail is not set up on this server yet, so nothing was created. Untick the e-mail option to create the offer and copy the links yourself.",
-  invalid: "Check the deadline (in the future) and choose at least one carrier.",
+  invalid: "Check the deadline (in the future) and choose or add at least one carrier.",
+  new_carrier:
+    "For a carrier that is not saved yet, enter a name and a valid e-mail address (both). Or clear the row.",
   not_offerable: "Only a transport that is created or planned can be offered to carriers.",
   already_open: "This transport already has an open offer.",
   forbidden: "You do not have permission to create spot freight offers.",
@@ -78,10 +80,24 @@ export async function createTenderAction(
     const [id, ...rest] = entry.split("|");
     if (id) carrierNames[id] = rest.join("|");
   }
+  // Carriers that are not saved yet: a name and an e-mail address, both or neither.
+  const newCarriers: { name: string; email: string }[] = [];
+  const freshNames = formData.getAll("newCarrierName");
+  const freshEmails = formData.getAll("newCarrierEmail");
+  for (const [index, rawName] of freshNames.entries()) {
+    const name = typeof rawName === "string" ? rawName.trim() : "";
+    const rawEmail = freshEmails[index];
+    const email = typeof rawEmail === "string" ? rawEmail.trim() : "";
+    if (name === "" && email === "") continue;
+    if (name === "" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return { message: CREATE_MESSAGES.new_carrier };
+    }
+    newCarriers.push({ name, email });
+  }
   const sendEmail = formData.get("sendEmail") === "on";
   const targetText = text(formData, "targetPrice");
   const target = targetText === "" ? null : (parseUsd(targetText) ?? undefined);
-  if (!responseDeadline || target === undefined || carrierIds.length === 0) {
+  if (!responseDeadline || target === undefined || carrierIds.length + newCarriers.length === 0) {
     return { message: CREATE_MESSAGES.invalid };
   }
   const result = await createTender(
@@ -91,7 +107,9 @@ export async function createTenderAction(
       responseDeadline,
       targetPriceCents: target,
       notes: text(formData, "notes"),
+      carrierNotes: text(formData, "carrierNotes"),
       carrierIds,
+      newCarriers,
       carrierNames,
       sendEmail,
     },
@@ -113,7 +131,18 @@ export async function awardBidAction(tenderId: string, formData: FormData): Prom
   const bidId = text(formData, "bidId");
   if (!UUID_PATTERN.test(tenderId) || !UUID_PATTERN.test(bidId)) redirect("/spot");
   const { deps, sessionId } = await currentSession();
-  finish(await awardBid(sessionId, tenderId, bidId, text(formData, "note"), deps), tenderId);
+  finish(
+    await awardBid(
+      sessionId,
+      tenderId,
+      bidId,
+      text(formData, "note"),
+      deps,
+      fetch,
+      formData.get("notifyCarriers") === "on",
+    ),
+    tenderId,
+  );
 }
 
 export async function cancelTenderAction(tenderId: string): Promise<void> {

@@ -26,6 +26,7 @@ export const tenderListSchema = z.object({
 export const tenderDetailSchema = tenderSummarySchema.extend({
   targetPriceCents: z.number().nullable(),
   notes: z.string().nullable(),
+  carrierNotes: z.string().nullable(),
   awardedAt: z.string().nullable(),
   awardedBy: z.object({ id: z.string(), displayName: z.string() }).nullable(),
   stops: z.array(
@@ -145,7 +146,11 @@ export interface NewTender {
   responseDeadline: string;
   targetPriceCents: number | null;
   notes: string;
+  /** Shown to the invited carriers on their link page. */
+  carrierNotes: string;
   carrierIds: string[];
+  /** Carriers that are not saved yet: saved with this contact e-mail and invited. */
+  newCarriers: { name: string; email: string }[];
   carrierNames: Record<string, string>;
   /** E-mail each carrier its link (to the contact address stored on the carrier). */
   sendEmail?: boolean;
@@ -169,7 +174,9 @@ export async function createTender(
       responseDeadline: tender.responseDeadline,
       targetPriceCents: tender.targetPriceCents,
       notes: tender.notes,
+      ...(tender.carrierNotes ? { carrierNotes: tender.carrierNotes } : {}),
       carrierIds: tender.carrierIds,
+      ...(tender.newCarriers.length > 0 ? { newCarriers: tender.newCarriers } : {}),
       ...(tender.sendEmail ? { sendEmail: true } : {}),
     },
     schema: createdTenderSchema,
@@ -183,7 +190,11 @@ export async function createTender(
       const mail = result.data.mail?.find((entry) => entry.carrierId === link.carrierId)?.status;
       return {
         carrierId: link.carrierId,
-        carrierName: tender.carrierNames[link.carrierId] ?? "Carrier",
+        carrierName:
+          tender.carrierNames[link.carrierId] ??
+          result.data.invitations.find((entry) => entry.carrier.id === link.carrierId)?.carrier
+            .name ??
+          "Carrier",
         url: spotUrl(deps.config.appUrl.origin, link.token),
         ...(mail ? { mail } : {}),
       };
@@ -220,7 +231,16 @@ export const awardBid = (
   note: string,
   deps: AuthDeps,
   fetchFn: typeof fetch = fetch,
-) => post(sessionId, deps, `/v1/spot-tenders/${tenderId}/award`, { bidId, note }, fetchFn);
+  /** E-mail every invited carrier the outcome (selected or not). Prices are never mentioned. */
+  notifyCarriers = false,
+) =>
+  post(
+    sessionId,
+    deps,
+    `/v1/spot-tenders/${tenderId}/award`,
+    { bidId, note, ...(notifyCarriers ? { notifyCarriers: true } : {}) },
+    fetchFn,
+  );
 
 export const cancelTender = (
   sessionId: string | undefined,
@@ -254,6 +274,10 @@ export const carrierOfferSchema = z.object({
   responseDeadline: z.string(),
   weightLb: z.number().nullable(),
   pieces: z.number().nullable(),
+  equipment: z.string().nullable(),
+  transportMode: z.string().nullable(),
+  freightCode: z.string().nullable(),
+  carrierNotes: z.string().nullable(),
   stops: z.array(
     z.object({
       sequence: z.number(),

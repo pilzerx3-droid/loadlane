@@ -19,7 +19,9 @@ const tender = {
   responseDeadline: "2030-12-01T00:00:00.000Z",
   targetPriceCents: null,
   notes: "",
+  carrierNotes: "",
   carrierIds: ["c1", "c2"],
+  newCarriers: [] as { name: string; email: string }[],
   carrierNames: { c1: "Fast Haul", c2: "No Mail Trucking" },
 };
 
@@ -37,6 +39,7 @@ const detail = {
   createdAt: "2030-11-30T00:00:00.000Z",
   targetPriceCents: null,
   notes: null,
+  carrierNotes: null,
   awardedAt: null,
   awardedBy: null,
   stops: [],
@@ -113,5 +116,58 @@ describe("createTender with e-mail", () => {
       respond(503, { code: "mail_not_configured" }),
     );
     expect(result.status).toBe("mail_unconfigured");
+  });
+});
+
+describe("createTender with notes for carriers and new carriers", () => {
+  it("sends the carrier notes and the e-mail addresses of carriers that are not saved yet", async () => {
+    let sent: Record<string, unknown> = {};
+    const result = await createTender(
+      "s1",
+      {
+        ...tender,
+        carrierIds: [],
+        carrierNotes: "Tarp needed",
+        newCarriers: [{ name: "Fresh Haulers", email: "dispatch@fresh.example" }],
+      },
+      deps,
+      respond(
+        201,
+        {
+          ...detail,
+          invitations: [
+            {
+              id: "i9",
+              carrier: { id: "c9", name: "Fresh Haulers" },
+              state: "active",
+              expiresAt: "2030-12-05T00:00:00.000Z",
+            },
+          ],
+          links: [{ carrierId: "c9", token: "tok-nine" }],
+        },
+        (body) => (sent = body as Record<string, unknown>),
+      ),
+    );
+    expect(sent["carrierNotes"]).toBe("Tarp needed");
+    expect(sent["newCarriers"]).toEqual([
+      { name: "Fresh Haulers", email: "dispatch@fresh.example" },
+    ]);
+    // The carrier did not exist in the form, so its name comes from the created offer.
+    expect(result).toMatchObject({
+      status: "created",
+      links: [{ carrierName: "Fresh Haulers", url: "https://app.example.com/s/tok-nine" }],
+    });
+  });
+
+  it("leaves both out when there is nothing to send", async () => {
+    let sent: Record<string, unknown> = {};
+    await createTender(
+      "s1",
+      tender,
+      deps,
+      respond(201, { ...detail, links: [] }, (body) => (sent = body as Record<string, unknown>)),
+    );
+    expect(sent).not.toHaveProperty("carrierNotes");
+    expect(sent).not.toHaveProperty("newCarriers");
   });
 });

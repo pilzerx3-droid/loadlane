@@ -16,6 +16,14 @@ EXECUTE pillar: offer a load to selected carriers, compare bids, award, then tra
 6. **What a carrier sees through the link:** lane (city and state of each stop, planned windows in local time), weight and pieces, the response deadline and the carrier's own bids. Never the customer, the shipper's target price, other carriers or their prices.
 7. **No claims about a marketplace.** Publishing to an open or network-wide market is out of scope until the closed process is validated with real users.
 
+## Addendum (2026-12-03): deciding on the overview
+
+8. **More for the carrier to see, still no customer.** The carrier's link page also shows the vehicle type, mode and freight code of the transport and a free text the shipper writes for carriers (`spot_tender.carrier_notes`, separate from the internal notes). Exact addresses, the customer and the target price stay hidden until a person decides otherwise.
+9. **Invite by e-mail address.** A carrier that is not saved yet can be invited with a name and an e-mail address. It is saved as a normal carrier (audited as `carrier.created`), needs `carrier:manage` on top of `spot:manage`, and gets the same personal link. One link per carrier stays the rule: a shared link would let carriers see each other's bids or force an identification step.
+10. **The overview shows the prices.** The overview lists every open offer that has a valid bid with all valid prices, cheapest first, and an "Award" button that asks for a confirmation naming the carrier and the price. Only people with `spot:read` see the prices, only `spot:manage` can award. Nothing is awarded automatically.
+11. **Notices.** When a carrier sends a bid, the person who created the offer gets an e-mail with the carrier and the price (kind `spot_bid_received`; sent only when e-mail is set up, never blocks the bid). When an offer is awarded, the dispatcher may e-mail every invited carrier the outcome (kind `spot_award`: "selected" or "not selected"); these mails name no price and no other carrier. Asking for the notices without e-mail set up answers 503 before anything is awarded.
+12. **Still open:** the wording a carrier agrees to before bidding and whether the target price may be shown (legal and pricing questions for the product owner; the legal texts come at launch).
+
 ## Consequences
 
 - Spot freight reuses transport, carrier, audit and the capability-link pattern; the new tables are tender, invitation and bid.

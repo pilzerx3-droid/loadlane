@@ -21,7 +21,22 @@ export const createTenderSchema = z.strictObject({
     .optional()
     .describe("Your own target price. Internal: carriers never see it."),
   notes: optionalText(2000).describe("Internal notes"),
-  carrierIds: z.array(z.uuid()).min(1).max(20).describe("Carriers to invite"),
+  carrierNotes: optionalText(1000).describe(
+    "Information for the invited carriers: vehicle needs, loading hints. They see it on their link page.",
+  ),
+  carrierIds: z.array(z.uuid()).max(20).default([]).describe("Saved carriers to invite"),
+  newCarriers: z
+    .array(
+      z.strictObject({
+        name: z.string().trim().min(1).max(200),
+        email: z.email().max(254),
+      }),
+    )
+    .max(10)
+    .default([])
+    .describe(
+      "Carriers that are not saved yet: each is saved as a carrier with this contact e-mail and invited. Needs carrier:manage.",
+    ),
   inviteDays: z
     .number()
     .int()
@@ -50,6 +65,12 @@ export const manualBidSchema = z.strictObject({
 export const awardSchema = z.strictObject({
   bidId: z.uuid(),
   note: optionalText(500).describe("Why this carrier, for the record"),
+  notifyCarriers: z
+    .boolean()
+    .optional()
+    .describe(
+      "E-mail every invited carrier the outcome: selected, or not selected. Prices are never mentioned.",
+    ),
 });
 
 export const tenderListQuerySchema = z.object({
@@ -81,6 +102,7 @@ export const tenderSummarySchema = z.object({
 export const tenderDetailSchema = tenderSummarySchema.extend({
   targetPriceCents: z.number().int().nullable(),
   notes: z.string().nullable(),
+  carrierNotes: z.string().nullable(),
   awardedAt: z.iso.datetime().nullable(),
   awardedBy: z.object({ id: z.uuid(), displayName: z.string() }).nullable(),
   stops: z.array(
@@ -128,6 +150,13 @@ export const createdTenderSchema = tenderDetailSchema.extend({
   mail: z.array(invitationMailSchema).optional().describe("Present only when sendEmail was set"),
 });
 
+export const awardedSchema = tenderDetailSchema.extend({
+  mail: z
+    .array(invitationMailSchema)
+    .optional()
+    .describe("Present only when notifyCarriers was set"),
+});
+
 export const invitedSchema = z.object({
   invitationId: z.uuid(),
   carrierId: z.uuid(),
@@ -148,6 +177,10 @@ export const carrierOfferSchema = z.object({
   responseDeadline: z.iso.datetime(),
   weightLb: z.number().nullable(),
   pieces: z.number().int().nullable(),
+  equipment: z.string().nullable(),
+  transportMode: z.string().nullable(),
+  freightCode: z.string().nullable(),
+  carrierNotes: z.string().nullable().describe("Information the shipper wrote for carriers"),
   stops: z.array(
     z.object({
       sequence: z.number().int(),

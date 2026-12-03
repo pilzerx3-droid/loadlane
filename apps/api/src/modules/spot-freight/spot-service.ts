@@ -29,7 +29,7 @@ const DEFAULT_INVITE_DAYS = 7;
 
 /** Tender summary columns: lane, counts and the lowest live bid. */
 const SUMMARY_SQL = `
-  SELECT t.id, t.status, t.response_deadline, t.created_at, t.target_price_cents, t.notes, t.awarded_at,
+  SELECT t.id, t.status, t.response_deadline, t.created_at, t.target_price_cents, t.notes, t.carrier_notes, t.awarded_at,
          t.awarded_by_user_id, au.display_name AS awarded_by_name,
          tr.id AS transport_id, tr.number AS transport_number, tr.status AS transport_status,
          (SELECT l.city || ', ' || l.state FROM stop s JOIN location l ON l.id = s.location_id
@@ -83,6 +83,19 @@ export class SpotService {
         { path: "carrierIds", message: "each carrier only once", code: "invalid_value" },
       ]);
     }
+    if (input.carrierIds.length + input.newCarriers.length === 0) {
+      throw new ValidationFailedError([
+        { path: "carrierIds", message: "invite at least one carrier", code: "required" },
+      ]);
+    }
+    if (
+      new Set(input.newCarriers.map((carrier) => carrier.name.toLowerCase())).size !==
+      input.newCarriers.length
+    ) {
+      throw new ValidationFailedError([
+        { path: "newCarriers", message: "each carrier only once", code: "invalid_value" },
+      ]);
+    }
     const tokens = new Map<string, string>();
     return withTenant(this.pool, this.tenant(context), async ({ client }) => {
       const transport = await client.query<Row>("SELECT status FROM transport WHERE id = $1", [
@@ -125,32 +138,68 @@ export class SpotService {
           message: "This transport already has an open spot freight offer.",
         });
       }
+      // Carriers that are not saved yet are saved first, with the e-mail that gets their link.
+      const carrierIds = [...input.carrierIds];
+      for (const fresh of input.newCarriers) {
+        const clash = await client.query(
+          "SELECT 1 FROM carrier WHERE lower(name) = lower($1) AND archived_at IS NULL",
+          [fresh.name],
+        );
+        if ((clash.rowCount ?? 0) > 0) {
+          throw new ValidationFailedError([
+            {
+              path: "newCarriers",
+              message: `a carrier named "${fresh.name}" already exists: choose it from the list`,
+              code: "duplicate",
+            },
+          ]);
+        }
+        const created = await client.query<Row>(
+          `INSERT INTO carrier (organization_id, name, contact_email) VALUES ($1, $2, $3) RETURNING id`,
+          [context.organizationId, fresh.name, fresh.email],
+        );
+        const carrierId = (created.rows[0] as Row)["id"] as string;
+        carrierIds.push(carrierId);
+        await client.query(
+          `INSERT INTO audit_log (organization_id, actor_type, actor_user_id, action, entity_type, entity_id, changes, request_id)
+           VALUES ($1, 'user', $2, 'carrier.created', 'carrier', $3, $4, $5)`,
+          [
+            context.organizationId,
+            context.userId,
+            carrierId,
+            JSON.stringify({ source: "spot_freight_invitation" }),
+            context.requestId ?? null,
+          ],
+        );
+      }
       const inserted = await client.query<Row>(
-        `INSERT INTO spot_tender (organization_id, transport_id, response_deadline, target_price_cents, notes, created_by_user_id)
-         VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+        `INSERT INTO spot_tender (organization_id, transport_id, response_deadline, target_price_cents, notes, carrier_notes, created_by_user_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
         [
           context.organizationId,
           input.transportId,
           deadline,
           input.targetPriceCents ?? null,
           input.notes ?? null,
+          input.carrierNotes ?? null,
           context.userId,
         ],
       );
       const id = (inserted.rows[0] as Row)["id"] as string;
-      for (const carrierId of input.carrierIds) {
+      for (const carrierId of carrierIds) {
         const token = newCapabilityToken();
         tokens.set(carrierId, token);
         await this.insertInvitation(client, context, id, carrierId, token, input.inviteDays);
       }
       await this.audit(client, context, "spot_tender.created", id, {
         transportId: input.transportId,
-        carriers: input.carrierIds.length,
+        carriers: carrierIds.length,
+        newCarriers: input.newCarriers.length,
       });
       const detail = await this.load(client, id);
       return {
         ...detail,
-        links: input.carrierIds.map((carrierId) => ({
+        links: carrierIds.map((carrierId) => ({
           carrierId,
           token: tokens.get(carrierId) ?? "",
         })),
@@ -177,6 +226,33 @@ export class SpotService {
     });
   }
 
+  /**
+   * Everyone invited to an awarded offer, with their contact address, to tell them the outcome.
+   * `selected` is true for the carrier whose bid was awarded. No prices leave this method.
+   */
+  async awardRecipients(
+    context: SpotContext,
+    tenderId: string,
+  ): Promise<{ carrierId: string; name: string; email: string | null; selected: boolean }[]> {
+    return withTenant(this.pool, this.tenant(context), async ({ client }) => {
+      const rows = await client.query<Row>(
+        `SELECT c.id, c.name, c.contact_email,
+                EXISTS (SELECT 1 FROM spot_bid b WHERE b.tender_id = i.tender_id
+                          AND b.carrier_id = i.carrier_id AND b.status = 'awarded') AS selected
+         FROM spot_invitation i JOIN carrier c ON c.id = i.carrier_id AND c.organization_id = i.organization_id
+         WHERE i.tender_id = $1 AND i.revoked_at IS NULL ORDER BY i.created_at, i.id`,
+        [tenderId],
+      );
+      return rows.rows.map((row) => ({
+        carrierId: row["id"] as string,
+        name: row["name"] as string,
+        email: row["contact_email"] as string | null,
+        selected: row["selected"] === true,
+      }));
+    });
+  }
+
+  /** The invitation link token is never stored, so a carrier's page address cannot be rebuilt here. */
   async list(context: SpotContext, query: TenderListQuery): Promise<TenderList> {
     return withTenant(this.pool, this.tenant(context), async ({ client }) => {
       const params: unknown[] = [];
@@ -455,6 +531,7 @@ export class SpotService {
       targetPriceCents:
         row["target_price_cents"] === null ? null : Number(row["target_price_cents"]),
       notes: row["notes"] as string | null,
+      carrierNotes: row["carrier_notes"] as string | null,
       awardedAt: awardedAt ? awardedAt.toISOString() : null,
       awardedBy: awardedBy
         ? { id: awardedBy, displayName: row["awarded_by_name"] as string }

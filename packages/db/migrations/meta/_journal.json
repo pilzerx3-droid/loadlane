@@ -260,6 +260,13 @@
       "when": 1796234074520,
       "tag": "0036_document_customer_sharing",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1796286098048,
+      "tag": "0037_spot_carrier_notes_mail_kinds",
+      "breakpoints": true
     }
   ]
 }

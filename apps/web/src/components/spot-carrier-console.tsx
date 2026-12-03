@@ -1,7 +1,15 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { formatInZone, formatUsd, formatWindow } from "@loadlane/shared";
+import {
+  EQUIPMENT_LABELS,
+  TRANSPORT_MODE_LABELS,
+  formatInZone,
+  formatUsd,
+  formatWindow,
+  isEquipmentType,
+  isTransportMode,
+} from "@loadlane/shared";
 import { Button, Card, Input } from "@loadlane/ui";
 import { submitCarrierBidAction, withdrawCarrierBidAction } from "../app/spot-carrier-actions";
 import { CARRIER_FAILURE_MESSAGES, type CarrierOffer, type CarrierResult } from "../lib/spot";
@@ -22,6 +30,20 @@ const BID_STATUS_TEXT = {
   awarded: "Selected by the shipper",
 } as const;
 
+/** "ISO tank container, truck (ITTX02)": what the shipper set on the transport, in words. */
+function vehicleText(offer: CarrierOffer): string {
+  const equipment =
+    offer.equipment !== null && isEquipmentType(offer.equipment)
+      ? EQUIPMENT_LABELS[offer.equipment]
+      : null;
+  const mode =
+    offer.transportMode !== null && isTransportMode(offer.transportMode)
+      ? TRANSPORT_MODE_LABELS[offer.transportMode]
+      : null;
+  const words = [equipment, mode].filter((part): part is string => part !== null).join(", ");
+  return [words, offer.freightCode ? `(${offer.freightCode})` : ""].filter(Boolean).join(" ");
+}
+
 /** The carrier's page: the lane, the deadline and a price field. Never the customer or other bids. */
 export function SpotCarrierConsole({ token, initial }: { token: string; initial: CarrierOffer }) {
   const [offer, setOffer] = useState(initial);
@@ -39,6 +61,7 @@ export function SpotCarrierConsole({ token, initial }: { token: string; initial:
     }
   }
   const timeZone = offer.stops[0]?.timezone ?? "UTC";
+  const vehicle = vehicleText(offer);
   const live = offer.yourBid?.status === "submitted";
 
   return (
@@ -72,6 +95,20 @@ export function SpotCarrierConsole({ token, initial }: { token: string; initial:
           {offer.weightLb !== null && offer.pieces !== null ? " · " : ""}
           {offer.pieces !== null ? `${offer.pieces} pieces` : ""}
         </p>
+      ) : null}
+      {vehicle || offer.carrierNotes ? (
+        <Card className="space-y-2 p-4" aria-label="Load details">
+          <h2 className="text-lg font-semibold">What you need to know</h2>
+          {vehicle ? (
+            <p className="text-sm">
+              <span className="text-muted-foreground">Vehicle: </span>
+              {vehicle}
+            </p>
+          ) : null}
+          {offer.carrierNotes ? (
+            <p className="text-sm whitespace-pre-line">{offer.carrierNotes}</p>
+          ) : null}
+        </Card>
       ) : null}
 
       {message ? <Notice>{message}</Notice> : null}

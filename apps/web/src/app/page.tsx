@@ -4,11 +4,12 @@ import { AppShell } from "../components/app-shell";
 import { TourButton } from "../components/guided-tour";
 import { Dashboard, summarySchema, type CommercialCounts } from "../components/dashboard";
 import { quoteListSchema } from "../lib/quotes";
-import { tenderListSchema } from "../lib/spot";
+import { tenderDetailSchema, tenderListSchema } from "../lib/spot";
+import { DashboardSpotCard } from "../components/dashboard-spot-card";
 import { roleLabel } from "../components/members-table";
 import { NotConfiguredScreen, Notice, ProblemScreen, SignedOutScreen } from "../components/notices";
 import { DashboardDetentionCard } from "../components/dashboard-detention-card";
-import { apiRequest } from "../lib/api-client";
+import { apiRequest, organizationDetailSchema } from "../lib/api-client";
 import { boardSchema, callDetention, detentionEnabled, kpiSchema } from "../lib/detention-api";
 import { getAuthDeps } from "../lib/deps";
 import { getViewer } from "../lib/viewer";
@@ -79,6 +80,21 @@ export default async function OverviewPage({
       ? sentQuotes.data.items.filter((item) => item.expired).length
       : undefined,
   };
+  // Offers that have valid bids: their prices are shown on the overview so the dispatcher can decide.
+  const biddable = openOffers?.ok
+    ? openOffers.data.items.filter((item) => item.liveBids > 0).slice(0, 5)
+    : [];
+  const bidDetails = (
+    await Promise.all(
+      biddable.map((item) =>
+        apiRequest({ ...apiBase, path: `/v1/spot-tenders/${item.id}`, schema: tenderDetailSchema }),
+      ),
+    )
+  ).flatMap((entry) => (entry.ok ? [entry.data] : []));
+  const organization =
+    bidDetails.length > 0
+      ? await apiRequest({ ...apiBase, path: "/v1/organization", schema: organizationDetailSchema })
+      : undefined;
   const activeViewer = { ...viewer, active: viewer.active };
   const showDetention =
     detentionEnabled(activeViewer) && viewer.active.permissions.includes("detention:read");
@@ -107,6 +123,15 @@ export default async function OverviewPage({
       ) : sample === "unavailable" || sample === "forbidden" ? (
         <div className="mb-4">
           <Notice>The sample shipment could not be created right now. Please try again.</Notice>
+        </div>
+      ) : null}
+      {openOffers?.ok ? (
+        <div className="mb-4">
+          <DashboardSpotCard
+            tenders={bidDetails}
+            canManage={viewer.active.permissions.includes("spot:manage")}
+            timeZone={organization?.ok ? organization.data.timezone : "UTC"}
+          />
         </div>
       ) : null}
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">

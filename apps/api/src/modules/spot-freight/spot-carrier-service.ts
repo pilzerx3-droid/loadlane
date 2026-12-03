@@ -100,6 +100,56 @@ export class SpotCarrierService {
     });
   }
 
+  /**
+   * What the dispatcher is told when this carrier's bid arrives: who created the offer, where to
+   * mail them, the lane and the carrier's current price. Undefined when there is no live bid.
+   */
+  async bidNotice(token: unknown): Promise<
+    | {
+        organizationId: string;
+        tenderId: string;
+        creatorUserId: string;
+        creatorEmail: string;
+        reference: string;
+        origin: string;
+        destination: string;
+        carrierName: string;
+        priceCents: number;
+      }
+    | undefined
+  > {
+    const grant = await this.resolve(token);
+    return withTenant(this.pool, { organizationId: grant.organizationId }, async ({ client }) => {
+      const result = await client.query<Row>(
+        `SELECT t.created_by_user_id, u.email, tr.number, c.name AS carrier_name, b.price_cents,
+                (SELECT l.city || ', ' || l.state FROM stop s JOIN location l ON l.id = s.location_id
+                  WHERE s.transport_id = tr.id ORDER BY s.sequence ASC LIMIT 1) AS origin,
+                (SELECT l.city || ', ' || l.state FROM stop s JOIN location l ON l.id = s.location_id
+                  WHERE s.transport_id = tr.id ORDER BY s.sequence DESC LIMIT 1) AS destination
+         FROM spot_tender t
+         JOIN app_user u ON u.id = t.created_by_user_id
+         JOIN transport tr ON tr.id = t.transport_id AND tr.organization_id = t.organization_id
+         JOIN carrier c ON c.id = $2 AND c.organization_id = t.organization_id
+         JOIN spot_bid b ON b.tender_id = t.id AND b.carrier_id = c.id AND b.status = 'submitted'
+         WHERE t.id = $1`,
+        [grant.tenderId, grant.carrierId],
+      );
+      const row = result.rows[0];
+      if (!row) return undefined;
+      return {
+        organizationId: grant.organizationId,
+        tenderId: grant.tenderId,
+        creatorUserId: row["created_by_user_id"] as string,
+        creatorEmail: row["email"] as string,
+        reference: transportRef(Number(row["number"])),
+        origin: row["origin"] as string,
+        destination: row["destination"] as string,
+        carrierName: row["carrier_name"] as string,
+        priceCents: Number(row["price_cents"]),
+      };
+    });
+  }
+
   /** Bids are accepted while the offer is open and the deadline has not passed. */
   private async requireBiddable(client: pg.PoolClient, grant: Grant): Promise<void> {
     const tender = await client.query<Row>(
@@ -126,8 +176,9 @@ export class SpotCarrierService {
 
   private async load(client: pg.PoolClient, grant: Grant): Promise<CarrierOffer> {
     const tender = await client.query<Row>(
-      `SELECT t.status, t.response_deadline, t.response_deadline < now() AS passed,
-              tr.number, tr.weight_lb, tr.pieces, tr.id AS transport_id
+      `SELECT t.status, t.response_deadline, t.response_deadline < now() AS passed, t.carrier_notes,
+              tr.number, tr.weight_lb, tr.pieces, tr.id AS transport_id,
+              tr.equipment, tr.transport_mode, tr.freight_code
        FROM spot_tender t JOIN transport tr ON tr.id = t.transport_id AND tr.organization_id = t.organization_id
        WHERE t.id = $1`,
       [grant.tenderId],
@@ -160,6 +211,10 @@ export class SpotCarrierService {
       responseDeadline: (row["response_deadline"] as Date).toISOString(),
       weightLb: row["weight_lb"] === null ? null : Number(row["weight_lb"]),
       pieces: row["pieces"] as number | null,
+      equipment: row["equipment"] as string | null,
+      transportMode: row["transport_mode"] as string | null,
+      freightCode: row["freight_code"] as string | null,
+      carrierNotes: row["carrier_notes"] as string | null,
       stops: stops.rows.map((stop) => ({
         sequence: stop["sequence"] as number,
         type: stop["type"] as "pickup" | "delivery",
