@@ -108,6 +108,12 @@ export const optionListSchema = z.object({
 
 export const locationOptionListSchema = z.object({
   items: z.array(
-    z.looseObject({ id: z.string(), name: z.string(), city: z.string(), state: z.string() }),
+    z.looseObject({
+      id: z.string(),
+      name: z.string(),
+      city: z.string(),
+      state: z.string(),
+      timezone: z.string().default("UTC"),
+    }),
   ),
 });

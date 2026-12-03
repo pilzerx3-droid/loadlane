@@ -51,13 +51,17 @@ const request = {
 };
 
 describe("AnthropicAiProvider", () => {
-  it("sends one forced tool call with the key in a header and returns the tool input", async () => {
+  it("sends one tool call with the key in a header and returns the tool input", async () => {
     mode = "ok";
     const provider = new AnthropicAiProvider({ apiKey: "sk-test-key-123", model: "m", baseUrl });
     expect(await provider.extract(request)).toEqual({ customerName: "Acme" });
     expect(lastRequest?.headers["x-api-key"]).toBe("sk-test-key-123");
     expect(lastRequest?.headers["anthropic-version"]).toBe("2023-06-01");
-    expect(lastRequest?.body["tool_choice"]).toEqual({ type: "tool", name: "record" });
+    // The live service refuses a forced tool choice and `temperature` for the current model, so
+    // neither is sent; the system text tells the model to use the tool instead.
+    expect(lastRequest?.body["tool_choice"]).toBeUndefined();
+    expect(lastRequest?.body["temperature"]).toBeUndefined();
+    expect(String(lastRequest?.body["system"])).toContain("calling the tool record");
     expect(lastRequest?.body["model"]).toBe("m");
     expect(JSON.stringify(lastRequest?.body)).not.toContain("sk-test-key-123");
   });

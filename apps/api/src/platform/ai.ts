@@ -79,8 +79,8 @@ export class AnthropicAiProvider implements AiProvider {
           body: JSON.stringify({
             model: this.settings.model,
             max_tokens: 2048,
-            temperature: 0,
-            system: request.system,
+            // This model does not accept a forced tool choice, so the system text says to use the tool.
+            system: `${request.system} Always answer by calling the tool ${request.schemaName}; never answer in plain text.`,
             messages: [{ role: "user", content: request.text }],
             tools: [
               {
@@ -89,7 +89,6 @@ export class AnthropicAiProvider implements AiProvider {
                 input_schema: request.jsonSchema,
               },
             ],
-            tool_choice: { type: "tool", name: request.schemaName },
           }),
           signal: AbortSignal.timeout(this.settings.timeoutMs ?? 45_000),
         },

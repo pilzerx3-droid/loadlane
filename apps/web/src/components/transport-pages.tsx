@@ -35,6 +35,7 @@ import { DriverLinksCard } from "./driver-links-card";
 import { EtaCard, etaSchema } from "./eta-card";
 import { LastPositionCard } from "./last-position-card";
 import { ForbiddenNotice, Notice } from "./notices";
+import { OrderIntake } from "./order-intake";
 import { TrackingLinksCard } from "./tracking-links-card";
 import { TransportForm, type Option } from "./transport-form";
 import { TransportImportForm } from "./transport-import-form";
@@ -74,6 +75,8 @@ const PROBLEMS: Record<string, string> = {
   document_forbidden: "You do not have permission to change documents.",
   document_not_found: "That document or transport no longer exists.",
   document_unavailable: "The document could not be saved right now. Please try again in a moment.",
+  created_from_text:
+    "Created from the pasted e-mail. Please check the details below before you go on.",
   driver_link_forbidden: "You do not have permission to change Driver Links.",
   driver_link_not_found: "That Driver Link no longer exists.",
   driver_link_unavailable: "The Driver Link could not be changed right now. Please try again.",
@@ -138,12 +141,9 @@ export async function TransportsListPage({
               <Button asChild variant="outline">
                 <a href="/transports/import">Import CSV</a>
               </Button>
-              <Button asChild variant="outline">
-                <a href="/transports/from-text">From text</a>
-              </Button>
               <Button asChild>
                 <a href="/transports/new">
-                  <Plus aria-hidden="true" /> New transport
+                  <Plus aria-hidden="true" /> New transport (paste an e-mail)
                 </a>
               </Button>
             </div>
@@ -268,19 +268,36 @@ export async function TransportFormPage({ id, quoteId }: { id?: string; quoteId?
             .map((driver) => ({ id: driver.id, label: driver.name }))
         : [];
       content = (
-        <TransportForm
-          id={id ?? ""}
-          values={initial}
-          customers={options(customers.data.items)}
-          carriers={options(carriers.data.items)}
-          locations={locations.data.items.map((item) => ({
-            id: item.id,
-            label: `${item.name} (${item.city}, ${item.state})`,
-            state: item.state,
-          }))}
-          carrierSuggestions={carrierSuggestions}
-          drivers={drivers}
-        />
+        <>
+          {id === undefined && quoteId === undefined ? (
+            <>
+              <OrderIntake
+                customers={options(customers.data.items)}
+                locations={locations.data.items.map((item) => ({
+                  id: item.id,
+                  label: `${item.name} (${item.city}, ${item.state})`,
+                  timezone: item.timezone,
+                }))}
+              />
+              <h2 id="manual" className="mt-10 mb-4 scroll-mt-6 text-xl font-semibold">
+                Or fill in the form by hand
+              </h2>
+            </>
+          ) : null}
+          <TransportForm
+            id={id ?? ""}
+            values={initial}
+            customers={options(customers.data.items)}
+            carriers={options(carriers.data.items)}
+            locations={locations.data.items.map((item) => ({
+              id: item.id,
+              label: `${item.name} (${item.city}, ${item.state})`,
+              state: item.state,
+            }))}
+            carrierSuggestions={carrierSuggestions}
+            drivers={drivers}
+          />
+        </>
       );
     }
   }

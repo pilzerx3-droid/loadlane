@@ -72,11 +72,35 @@ const answer = {
 };
 
 describe("Create from text", () => {
-  it("answers 503 ai_not_configured without an AI provider", async () => {
+  it("reads the text by rules without an AI provider: saved places and times found, the rest left for a person", async () => {
     const w = await workspace(plain);
     const response = await plain.call("/v1/intake/transport", { ...w.as, json: { text: TEXT } });
-    expect(response.status).toBe(503);
-    expect((await body(response))["code"]).toBe("ai_not_configured");
+    expect(response.status).toBe(200);
+    const draft = await body(response);
+    expect(draft["source"]).toBe("rules");
+    const stops = draft["stops"] as Json[];
+    expect(stops.map((stop) => stop["locationName"])).toEqual([
+      "Houston Plant",
+      "Dallas Cross Dock",
+    ]);
+    expect(stops[0]?.["windowStart"]).toBe(localTimeToIso("2030-12-03T08:00", "America/Chicago"));
+    expect(draft["pieces"]).toBe(20);
+    // The customer is not named in this text, so the draft is not complete and says so.
+    expect(draft["customerId"]).toBeNull();
+    expect(draft["complete"]).toBe(false);
+    expect((draft["warnings"] as string[]).join(" ")).toContain("names no customer");
+  });
+
+  it("completes the draft by rules when the text names the saved customer", async () => {
+    const w = await workspace(plain);
+    const response = await plain.call("/v1/intake/transport", {
+      ...w.as,
+      json: { text: `Acme Chemicals here. ${TEXT}` },
+    });
+    const draft = await body(response);
+    expect(draft["source"]).toBe("rules");
+    expect(draft["customerName"]).toBe("Acme Chemicals");
+    expect(draft["complete"]).toBe(true);
   });
 
   it("turns a clear order into a complete draft, matched to saved customer and places, times in the place's zone", async () => {

@@ -28,6 +28,8 @@ export const draftSchema = z.object({
   ),
   warnings: z.array(z.string()),
   complete: z.boolean(),
+  /** Who read the text: the AI service, or plain rules when no AI key is set up. */
+  source: z.enum(["ai", "rules"]),
 });
 export type IntakeDraft = z.infer<typeof draftSchema>;
 
