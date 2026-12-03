@@ -1,15 +1,5 @@
 import type { Metadata } from "next";
-import {
-  Badge,
-  Button,
-  Card,
-  CardHeader,
-  CardTitle,
-  Input,
-  Label,
-  NativeSelect,
-  PageHeader,
-} from "@loadlane/ui";
+import { Badge, Button, Input, Label, NativeSelect, PageHeader, Fold } from "@loadlane/ui";
 import { BILLING_INCREMENTS } from "@loadlane/shared";
 import {
   addDriverAction,
@@ -89,10 +79,7 @@ export default async function SettingsPage({
     } else {
       content = (
         <div className="space-y-6">
-          <Card className="space-y-3 p-5">
-            <CardHeader>
-              <CardTitle>Automation</CardTitle>
-            </CardHeader>
+          <Fold title="Automation">
             <form action={saveAutomationAction} className="space-y-3">
               <label className="flex items-start gap-3 text-sm">
                 <input
@@ -118,11 +105,8 @@ export default async function SettingsPage({
                 </Button>
               ) : null}
             </form>
-          </Card>
-          <Card className="space-y-4 p-5">
-            <CardHeader>
-              <CardTitle>Terms per customer</CardTitle>
-            </CardHeader>
+          </Fold>
+          <Fold title="Terms per customer" defaultOpen>
             <p className="text-sm text-muted-foreground">
               Without terms for a customer, 2 hours free and 75.00 USD per hour apply, in 15-minute
               steps rounded up. A row for one facility overrides the customer&apos;s row for that
@@ -262,12 +246,9 @@ export default async function SettingsPage({
                 </div>
               </form>
             ) : null}
-          </Card>
+          </Fold>
 
-          <Card className="space-y-3 p-5">
-            <CardHeader>
-              <CardTitle>Facilities: geofence and free time</CardTitle>
-            </CardHeader>
+          <Fold title="Facilities: geofence and free time">
             <p className="text-sm text-muted-foreground">
               The geofence is a circle around the facility&apos;s coordinates. It needs coordinates
               first: open the location and look up the address. Without a circle the driver uses the
@@ -335,12 +316,9 @@ export default async function SettingsPage({
                 ))}
               </ul>
             )}
-          </Card>
+          </Fold>
 
-          <Card className="space-y-3 p-5">
-            <CardHeader>
-              <CardTitle>Trucks with their own unit (telematics)</CardTitle>
-            </CardHeader>
+          <Fold title="Trucks with their own unit (telematics)">
             <p className="text-sm text-muted-foreground">
               Positions from a truck&apos;s own unit back up the times better than a phone. Register
               the truck here, create an API key with the permission &quot;Send truck positions&quot;
@@ -480,12 +458,9 @@ export default async function SettingsPage({
                 </Button>
               </form>
             ) : null}
-          </Card>
+          </Fold>
 
-          <Card className="space-y-3 p-5">
-            <CardHeader>
-              <CardTitle>Drivers</CardTitle>
-            </CardHeader>
+          <Fold title="Drivers">
             {drivers.data.items.length === 0 ? (
               <p className="text-sm text-muted-foreground">No drivers yet.</p>
             ) : (
@@ -528,7 +503,7 @@ export default async function SettingsPage({
                 </Button>
               </form>
             ) : null}
-          </Card>
+          </Fold>
         </div>
       );
     }

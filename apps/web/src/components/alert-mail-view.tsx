@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { Button, Card, CardHeader, CardTitle, Input } from "@loadlane/ui";
+import { Button, Input, Fold } from "@loadlane/ui";
 import { saveAlertMailAction, type AlertMailState } from "../app/alert-mail-actions";
 import type { AlertMailSettings } from "../lib/alert-mail";
 import { Notice } from "./notices";
@@ -10,10 +10,7 @@ import { Notice } from "./notices";
 export function AlertMailView({ settings }: { settings: AlertMailSettings }) {
   const [state, action, pending] = useActionState(saveAlertMailAction, {} as AlertMailState);
   return (
-    <Card className="mt-5 space-y-4 p-5">
-      <CardHeader>
-        <CardTitle>Alert e-mail</CardTitle>
-      </CardHeader>
+    <Fold title="Alert e-mail">
       <p className="text-sm text-muted-foreground">
         Loadlane checks for new transport alerts every few minutes and sends one e-mail with all of
         them to this address, for example a dispatch inbox. Each alert condition is mailed once per
@@ -54,6 +51,6 @@ export function AlertMailView({ settings }: { settings: AlertMailSettings }) {
           {pending ? "Saving…" : "Save"}
         </Button>
       </form>
-    </Card>
+    </Fold>
   );
 }

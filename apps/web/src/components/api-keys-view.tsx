@@ -2,7 +2,7 @@
 
 import { useActionState } from "react";
 import { formatInZone } from "@loadlane/shared";
-import { Button, Card, CardHeader, CardTitle, Input, NativeSelect } from "@loadlane/ui";
+import { Button, Input, NativeSelect, Fold } from "@loadlane/ui";
 import {
   createApiKeyAction,
   revokeApiKeyAction,
@@ -16,10 +16,7 @@ export function ApiKeysView({ keys, timeZone }: { keys: KeySummary[]; timeZone: 
   const [state, action, pending] = useActionState(createApiKeyAction, {} as CreateKeyState);
   return (
     <div className="space-y-5">
-      <Card className="space-y-3 p-5">
-        <CardHeader>
-          <CardTitle>Create an API key</CardTitle>
-        </CardHeader>
+      <Fold title="Create an API key">
         <p className="text-sm text-muted-foreground">
           A key lets another system (ERP, TMS, middleware) call the integration API of this
           organization. It acts for the organization, not for a person. See docs/integration-api.md.
@@ -81,12 +78,9 @@ export function ApiKeysView({ keys, timeZone }: { keys: KeySummary[]; timeZone: 
             {pending ? "Creating…" : "Create key"}
           </Button>
         </form>
-      </Card>
+      </Fold>
 
-      <Card className="p-5">
-        <CardHeader>
-          <CardTitle>Keys</CardTitle>
-        </CardHeader>
+      <Fold title="Keys" defaultOpen>
         {keys.length === 0 ? (
           <p className="text-sm text-muted-foreground">No API keys yet.</p>
         ) : (
@@ -125,7 +119,7 @@ export function ApiKeysView({ keys, timeZone }: { keys: KeySummary[]; timeZone: 
             ))}
           </ul>
         )}
-      </Card>
+      </Fold>
     </div>
   );
 }

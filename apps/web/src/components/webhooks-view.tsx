@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { Button, Card, CardHeader, CardTitle, Input } from "@loadlane/ui";
+import { Button, Input, Fold } from "@loadlane/ui";
 import {
   createWebhookAction,
   disableWebhookAction,
@@ -14,10 +14,7 @@ import { Notice } from "./notices";
 export function WebhooksView({ hooks }: { hooks: WebhookSummary[] }) {
   const [state, action, pending] = useActionState(createWebhookAction, {} as CreateWebhookState);
   return (
-    <Card className="mt-5 space-y-4 p-5">
-      <CardHeader>
-        <CardTitle>Webhooks</CardTitle>
-      </CardHeader>
+    <Fold title="Webhooks">
       <p className="text-sm text-muted-foreground">
         Loadlane calls your address with a signed message when a transport changes status (
         <span className="font-mono">transport.status_changed</span>), a quote changes status (
@@ -87,6 +84,6 @@ export function WebhooksView({ hooks }: { hooks: WebhookSummary[] }) {
           {pending ? "Adding…" : "Add webhook"}
         </Button>
       </form>
-    </Card>
+    </Fold>
   );
 }

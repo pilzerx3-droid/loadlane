@@ -3,6 +3,7 @@ export { cn } from "./cn";
 export { Button, buttonVariants, type ButtonProps } from "./button";
 export { Badge, badgeVariants, type BadgeProps } from "./badge";
 export { Card, CardDescription, CardHeader, CardTitle } from "./card";
+export { Fold } from "./fold";
 export { FieldMessage, Input, Label, NativeSelect } from "./form";
 export { EmptyState, PageHeader, Skeleton } from "./layout";
 export {

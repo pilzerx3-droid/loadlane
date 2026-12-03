@@ -8,8 +8,6 @@ import {
 import {
   Button,
   Card,
-  CardHeader,
-  CardTitle,
   EmptyState,
   Input,
   NativeSelect,
@@ -20,6 +18,7 @@ import {
   TableHeader,
   TableRow,
   ROW_LINK_CLASS,
+  Fold,
 } from "@loadlane/ui";
 import {
   changeQuoteStatusAction,
@@ -233,10 +232,7 @@ export function QuoteDetailView({
         </p>
       </Card>
 
-      <Card className="space-y-1 p-5 text-sm">
-        <CardHeader>
-          <CardTitle>Internal view</CardTitle>
-        </CardHeader>
+      <Fold title="Internal view">
         <p>
           Cost {formatUsd(quote.calculation.costCents)} · contribution{" "}
           {formatUsd(quote.calculation.contributionCents)} · markup{" "}
@@ -251,7 +247,7 @@ export function QuoteDetailView({
           </a>
           {quote.notes ? ` · Notes: ${quote.notes}` : ""}
         </p>
-      </Card>
+      </Fold>
 
       {quote.status === "accepted" ? (
         <Card className="space-y-2 p-5 text-sm">
@@ -308,8 +304,7 @@ export function QuoteDetailView({
 
       {canManage && quote.status === "sent" && !quote.expired ? (
         <form action={emailQuoteAction.bind(null, quote.id)}>
-          <Card className="space-y-3 p-5">
-            <h2 className="text-base font-semibold">E-mail the PDF</h2>
+          <Fold title="E-mail the PDF">
             <div>
               <label htmlFor="email-to" className="mb-1 block text-[13px] font-semibold">
                 To (leave empty to use the customer contact e-mail)
@@ -325,14 +320,13 @@ export function QuoteDetailView({
             <Button type="submit" variant="outline">
               Send quote by e-mail
             </Button>
-          </Card>
+          </Fold>
         </form>
       ) : null}
 
       {canManage && quote.editable ? (
         <form action={updateQuoteAction.bind(null, quote.id)}>
-          <Card className="space-y-4 p-5">
-            <h2 className="text-base font-semibold">Edit draft</h2>
+          <Fold title="Edit draft">
             <div>
               <label htmlFor="edit-valid" className="mb-1 block text-[13px] font-semibold">
                 Valid until
@@ -372,7 +366,7 @@ export function QuoteDetailView({
             <Button type="submit" variant="outline">
               Save changes
             </Button>
-          </Card>
+          </Fold>
         </form>
       ) : null}
     </div>

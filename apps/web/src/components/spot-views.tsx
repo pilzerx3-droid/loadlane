@@ -14,6 +14,7 @@ import {
   TableHeader,
   TableRow,
   ROW_LINK_CLASS,
+  Fold,
 } from "@loadlane/ui";
 import { awardBidAction, cancelTenderAction, enterBidAction } from "../app/spot-actions";
 import type { TenderDetail, TenderSummary } from "../lib/spot";
@@ -227,10 +228,7 @@ export function TenderDetailView({
         ) : null}
       </Card>
 
-      <Card className="p-5">
-        <CardHeader>
-          <CardTitle>Carriers invited</CardTitle>
-        </CardHeader>
+      <Fold title="Carriers invited">
         <ul className="space-y-1 text-sm">
           {tender.invitations.map((invitation) => (
             <li key={invitation.id} className="flex justify-between gap-3">
@@ -244,7 +242,7 @@ export function TenderDetailView({
             </li>
           ))}
         </ul>
-      </Card>
+      </Fold>
 
       {canManage && open ? (
         <>

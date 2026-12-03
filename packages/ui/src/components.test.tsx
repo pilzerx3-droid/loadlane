@@ -6,6 +6,7 @@ import {
   Card,
   EmptyState,
   FieldMessage,
+  Fold,
   Input,
   Label,
   NativeSelect,
@@ -161,5 +162,25 @@ describe("Card and Skeleton", () => {
 
   it("hide the loading placeholder from screen readers", () => {
     expect(html(<Skeleton className="h-4 w-20" />)).toContain('aria-hidden="true"');
+  });
+});
+
+describe("Fold", () => {
+  it("shows the title, keeps the content in the page and opens only when asked", () => {
+    const closed = renderToStaticMarkup(
+      <Fold title="Webhooks" hint="2 endpoints">
+        <p>content</p>
+      </Fold>,
+    );
+    expect(closed).toContain("<details");
+    expect(closed).not.toContain(" open");
+    expect(closed).toContain("Webhooks");
+    expect(closed).toContain("content");
+    const open = renderToStaticMarkup(
+      <Fold title="Keys" defaultOpen>
+        <p>x</p>
+      </Fold>,
+    );
+    expect(open).toContain(" open");
   });
 });
