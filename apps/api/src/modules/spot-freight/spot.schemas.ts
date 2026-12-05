@@ -134,6 +134,15 @@ export const tenderDetailSchema = tenderSummarySchema.extend({
       status: bidStatus,
       source: z.enum(["carrier_link", "staff"]),
       createdAt: z.iso.datetime(),
+      carrierRecord: z
+        .object({
+          delivered: z.number().int(),
+          withWindow: z.number().int(),
+          onTime: z.number().int(),
+        })
+        .describe(
+          "The carrier's deliveries for you so far, from stored data: delivered, how many have a window to compare with, and how many arrived no later than the end of it. Shown next to the price so the cheapest bid is not the only fact.",
+        ),
     }),
   ),
 });

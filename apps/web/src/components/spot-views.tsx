@@ -17,7 +17,7 @@ import {
   Fold,
 } from "@loadlane/ui";
 import { cancelTenderAction, enterBidAction } from "../app/spot-actions";
-import type { TenderDetail, TenderSummary } from "../lib/spot";
+import { recordText, type TenderDetail, type TenderSummary } from "../lib/spot";
 import { AwardControl } from "./spot-award-control";
 
 export const SPOT_PROBLEMS: Record<string, string> = {
@@ -196,6 +196,9 @@ export function TenderDetailView({
                       {bid.source === "staff" ? (
                         <span className="text-xs text-muted-foreground"> (entered by you)</span>
                       ) : null}
+                      <span className="block text-xs text-muted-foreground">
+                        {recordText(bid.carrierRecord)}
+                      </span>
                     </TableCell>
                     <TableCell className="text-right font-mono">
                       {formatUsd(bid.priceCents)}

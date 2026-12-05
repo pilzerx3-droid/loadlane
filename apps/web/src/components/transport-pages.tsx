@@ -1,4 +1,4 @@
-import { Pencil, Plus } from "lucide-react";
+import { Copy, Pencil, Plus } from "lucide-react";
 import { z } from "zod";
 import { Button, Card, PageHeader } from "@loadlane/ui";
 import { apiRequest } from "../lib/api-client";
@@ -18,6 +18,7 @@ import {
 } from "../lib/transport-api";
 import {
   carrierByCustomer,
+  copyOfTransport,
   emptyTransportForm,
   type TransportFormValues,
 } from "../lib/transport-form";
@@ -180,7 +181,16 @@ function valuesOf(transport: TransportDetail): TransportFormValues {
 }
 
 /** The form to create a transport (`id` undefined) or to change one. */
-export async function TransportFormPage({ id, quoteId }: { id?: string; quoteId?: string }) {
+export async function TransportFormPage({
+  id,
+  quoteId,
+  copyId,
+}: {
+  id?: string;
+  quoteId?: string;
+  /** Start a new transport as a copy of this one (places, customer, carrier and load; not references or times). */
+  copyId?: string;
+}) {
   const { viewer, allowed } = await requireOrganizationPage("transport:manage");
   const title = id === undefined ? "New transport" : "Edit transport";
 
@@ -251,6 +261,19 @@ export async function TransportFormPage({ id, quoteId }: { id?: string; quoteId?
           };
         }
       }
+      // A copy of an existing transport keeps who, what and where; times and references start fresh.
+      let copiedFrom: string | undefined;
+      if (id === undefined && quoteId === undefined && copyId) {
+        const source = await call(
+          viewer,
+          `/v1/transports/${encodeURIComponent(copyId)}`,
+          transportDetailSchema,
+        );
+        if (source.ok) {
+          initial = copyOfTransport(valuesOf(source.data));
+          copiedFrom = source.data.reference;
+        }
+      }
       // Offer the carrier used last for a customer (only when creating; never overrides a choice).
       const recent =
         id === undefined
@@ -269,7 +292,15 @@ export async function TransportFormPage({ id, quoteId }: { id?: string; quoteId?
         : [];
       content = (
         <>
-          {id === undefined && quoteId === undefined ? (
+          {copiedFrom ? (
+            <div className="mb-5">
+              <Notice>
+                This is a copy of {copiedFrom}. Customer, carrier, places and load were copied.
+                Reference numbers, the driver and the times were not: check the times below.
+              </Notice>
+            </div>
+          ) : null}
+          {id === undefined && quoteId === undefined && !copiedFrom ? (
             <>
               <OrderIntake
                 customers={options(customers.data.items)}
@@ -366,6 +397,13 @@ export async function TransportDetailPage({ id, problem }: { id: string; problem
             (transport.status === "created" || transport.status === "planned") ? (
               <Button asChild variant="outline">
                 <a href={`/spot/new?transport=${transport.id}`}>Offer to carriers</a>
+              </Button>
+            ) : null}
+            {canManage ? (
+              <Button asChild variant="outline">
+                <a href={`/transports/new?copy=${transport.id}`}>
+                  <Copy aria-hidden="true" /> Duplicate
+                </a>
               </Button>
             ) : null}
             {canManage && transport.editable ? (

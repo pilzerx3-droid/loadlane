@@ -11,5 +11,8 @@ export default async function Page({
 }) {
   const params = await searchParams;
   const quote = typeof params["quote"] === "string" ? params["quote"] : undefined;
-  return <TransportFormPage {...(quote ? { quoteId: quote } : {})} />;
+  const copy = typeof params["copy"] === "string" ? params["copy"] : undefined;
+  return (
+    <TransportFormPage {...(quote ? { quoteId: quote } : {})} {...(copy ? { copyId: copy } : {})} />
+  );
 }

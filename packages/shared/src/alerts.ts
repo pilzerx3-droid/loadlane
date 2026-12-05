@@ -11,6 +11,7 @@ export const ALERT_CONDITIONS = [
   "position_stale",
   "no_position",
   "eta_late",
+  "missing_proof",
 ] as const;
 export type AlertCondition = (typeof ALERT_CONDITIONS)[number];
 
@@ -20,7 +21,11 @@ export const ALERT_LABELS: Record<AlertCondition, string> = {
   position_stale: "Last position is outdated",
   no_position: "On the road, no position received",
   eta_late: "Estimated arrival is after the delivery window",
+  missing_proof: "Delivered, but no proof of delivery is attached",
 };
+
+/** How long after delivery a missing proof of delivery keeps showing up as an alert. */
+export const MISSING_PROOF_DAYS = 30;
 
 /** An estimate older than this is not used: the truck has moved on and no new one was calculated. */
 export const ETA_MAX_AGE_MS = 30 * 60_000;
@@ -46,10 +51,17 @@ export interface AlertInput {
   lastPositionRecordedAt: Date | string | null;
   /** From a routing provider, and only passed in when it is current (see etaIsCurrent). */
   estimatedArrival?: Date | string | null;
+  /**
+   * Whether a proof of delivery document is attached. Only `false` raises `missing_proof`: when the
+   * caller does not know (undefined), nothing is claimed.
+   */
+  hasProofOfDelivery?: boolean;
 }
 
 export function alertConditions(input: AlertInput, now: Date): AlertCondition[] {
   const { status } = input;
+  // A delivered transport is done except for its paperwork: the one fact that can still be missing.
+  if (status === "delivered") return input.hasProofOfDelivery === false ? ["missing_proof"] : [];
   if (FINAL.includes(status)) return [];
   const found: AlertCondition[] = [];
   if (BEFORE_LOADING.includes(status) && new Date(input.firstPickupEnd) < now) {

@@ -71,7 +71,26 @@ async function workspace(target: TestApi) {
       ...as,
       json: { transportId, responseDeadline: inHours(24), ...json },
     });
-  return { person, as, carrier, transport, tender };
+  /** A transport this carrier delivered, whose last delivery window ended at `windowEnd`. */
+  const delivered = async (carrierId: string, windowEnd: string) => {
+    const stop = (type: string, location: Json) => ({
+      type,
+      locationId: location["id"],
+      windowStart: "2019-12-01T14:00:00-06:00",
+      windowEnd,
+    });
+    const made = await post("/v1/transports", {
+      customerId: customer["id"],
+      carrierId,
+      stops: [stop("pickup", dallas), stop("delivery", houston)],
+    });
+    const id = String(made["id"]);
+    for (const status of ["planned", "assigned", "confirmed", "in_transit", "delivered"]) {
+      await target.call(`/v1/transports/${id}/status`, { ...as, json: { status } });
+    }
+    return id;
+  };
+  return { person, as, carrier, transport, tender, delivered };
 }
 
 const carrierCall = (token: string, path: string, json?: unknown) =>
@@ -253,5 +272,52 @@ describe("telling the dispatcher and the carriers", () => {
     expect(refused.status).toBe(503);
     const still = await body(await plain.call(`/v1/spot-tenders/${String(made["id"])}`, w.as));
     expect(still["status"]).toBe("open");
+  });
+});
+
+describe("the carrier record next to a bid", () => {
+  it("counts a carrier's deliveries for this shipper, on time or late, and leaves new carriers unrated", async () => {
+    const w = await workspace(api);
+    const blue = await w.carrier("Blue Line");
+    const fresh = await w.carrier("Fresh Haulers");
+    // One delivery before its window ended, one after.
+    await w.delivered(blue, "2099-01-01T12:00:00-06:00");
+    await w.delivered(blue, "2020-01-01T12:00:00-06:00");
+    const made = await body(await w.tender(await w.transport(), { carrierIds: [blue, fresh] }));
+    const links = made["links"] as { carrierId: string; token: string }[];
+    for (const link of links) {
+      await carrierCall(link.token, "bid", {
+        priceCents: link.carrierId === blue ? 90_000 : 80_000,
+      });
+    }
+    const read = await body(await api.call(`/v1/spot-tenders/${String(made["id"])}`, w.as));
+    const bids = read["bids"] as { carrier: { id: string }; carrierRecord: Json }[];
+    expect(bids.find((bid) => bid.carrier.id === blue)?.carrierRecord).toEqual({
+      delivered: 2,
+      withWindow: 2,
+      onTime: 1,
+    });
+    expect(bids.find((bid) => bid.carrier.id === fresh)?.carrierRecord).toEqual({
+      delivered: 0,
+      withWindow: 0,
+      onTime: 0,
+    });
+  });
+
+  it("never counts another organization's deliveries", async () => {
+    const a = await workspace(api);
+    const b = await workspace(api);
+    const sameName = await a.carrier("Blue Line");
+    const other = await b.carrier("Blue Line");
+    await b.delivered(other, "2099-01-01T12:00:00-06:00");
+    const made = await body(await a.tender(await a.transport(), { carrierIds: [sameName] }));
+    const token = String((made["links"] as { token: string }[])[0]?.token);
+    await carrierCall(token, "bid", { priceCents: 50_000 });
+    const read = await body(await api.call(`/v1/spot-tenders/${String(made["id"])}`, a.as));
+    expect((read["bids"] as { carrierRecord: Json }[])[0]?.carrierRecord).toEqual({
+      delivered: 0,
+      withWindow: 0,
+      onTime: 0,
+    });
   });
 });

@@ -76,6 +76,7 @@ export {
   alertConditions,
   ETA_MAX_AGE_MS,
   etaIsCurrent,
+  MISSING_PROOF_DAYS,
   type AlertCondition,
   type AlertInput,
 } from "./alerts.ts";

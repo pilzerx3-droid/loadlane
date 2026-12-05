@@ -1,6 +1,6 @@
 import { formatInZone, formatUsd } from "@loadlane/shared";
 import { Badge, Card, CardDescription, CardHeader, CardTitle } from "@loadlane/ui";
-import type { TenderDetail } from "../lib/spot";
+import { recordText, type TenderDetail } from "../lib/spot";
 import { AwardControl } from "./spot-award-control";
 
 /**
@@ -52,8 +52,11 @@ export function DashboardSpotCard({
                     >
                       <span className="min-w-0">
                         <span className="font-medium">{bid.carrier.name}</span>
+                        <span className="ml-2 text-xs text-muted-foreground">
+                          {recordText(bid.carrierRecord)}
+                        </span>
                         {bid.note ? (
-                          <span className="ml-2 text-muted-foreground">{bid.note}</span>
+                          <span className="block text-muted-foreground">{bid.note}</span>
                         ) : null}
                       </span>
                       <span className="flex items-center gap-3">
@@ -84,7 +87,9 @@ export function DashboardSpotCard({
         </ul>
       )}
       <p className="mt-4 text-xs text-muted-foreground">
-        Carriers see only their own price. You decide: Loadlane never awards automatically.
+        Carriers see only their own price. The record next to each carrier counts its deliveries for
+        you so far; the cheapest bid is not always the best one. You decide: Loadlane never awards
+        automatically.
       </p>
     </Card>
   );

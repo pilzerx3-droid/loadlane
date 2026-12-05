@@ -37,8 +37,8 @@ const tender: TenderDetail = {
   stops: [],
   invitations: [],
   bids: [
-    bid("b1", "Blue Line", 91_500, "submitted"),
-    bid("b2", "Red Haul", 87_000, "submitted"),
+    bid("b1", "Blue Line", 91_500, "submitted", { delivered: 10, withWindow: 10, onTime: 9 }),
+    bid("b2", "Red Haul", 87_000, "submitted", { delivered: 3, withWindow: 3, onTime: 1 }),
     bid("b3", "Old Co", 70_000, "withdrawn"),
     bid("b4", "Green Co", 99_000, "submitted"),
   ],
@@ -49,6 +49,7 @@ function bid(
   name: string,
   priceCents: number,
   status: TenderDetail["bids"][number]["status"],
+  carrierRecord = { delivered: 0, withWindow: 0, onTime: 0 },
 ) {
   return {
     id,
@@ -58,6 +59,7 @@ function bid(
     status,
     source: "carrier_link" as const,
     createdAt: "2030-12-01T10:00:00.000Z",
+    carrierRecord,
   };
 }
 
@@ -75,6 +77,15 @@ describe("DashboardSpotCard", () => {
     expect(html).not.toContain("$700.00");
     expect(html).toContain("Lowest");
     expect(html).toContain("3 of 3 answered");
+  });
+
+  it("puts each carrier's record next to its price so the cheapest bid is not the only fact", () => {
+    const html = renderToStaticMarkup(
+      <DashboardSpotCard tenders={[tender]} canManage timeZone="America/Chicago" />,
+    );
+    expect(html).toContain("1 of 3 on time"); // Red Haul: cheapest, but late twice
+    expect(html).toContain("9 of 10 on time"); // Blue Line
+    expect(html).toContain("No deliveries for you yet"); // Green Co: not rated, not guessed
   });
 
   it("asks for a confirmation that names carrier and price, with the e-mail option on", () => {

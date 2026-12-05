@@ -5,6 +5,7 @@ import {
   addHoursLocal,
   buildTransportInput,
   carrierByCustomer,
+  copyOfTransport,
   emptyTransportForm,
   formFieldFor,
   parseTransportForm,
@@ -356,5 +357,69 @@ describe("changeTransportStatus", () => {
     expect(
       await changeTransportStatus(sessionId, ID, "planned", "", deps, sequence([status, { code }])),
     ).toBe(expected);
+  });
+});
+
+describe("copyOfTransport", () => {
+  const source: TransportFormValues = {
+    ...emptyTransportForm(new Date("2030-01-01T00:00:00Z")),
+    customerId: "cust",
+    carrierId: "carrier",
+    driverId: "driver",
+    customerReference: "REF-1",
+    purchaseOrder: "PO-1",
+    weightLb: "12000",
+    pieces: "20",
+    notes: "Tarp needed",
+    equipment: "packaged_truck",
+    transportMode: "road",
+    freightCode: "",
+    quoteId: "quote",
+    stops: [
+      {
+        type: "pickup",
+        locationId: "dock-a",
+        start: "2029-05-05T08:00",
+        end: "2029-05-05T10:00",
+        reference: "A-1",
+      },
+      {
+        type: "delivery",
+        locationId: "dock-b",
+        start: "2029-05-06T08:00",
+        end: "2029-05-06T12:00",
+        reference: "B-1",
+      },
+    ],
+  };
+
+  it("keeps who, what and where, and clears what belongs to one shipment", () => {
+    const copy = copyOfTransport(source, new Date("2030-01-01T00:00:00Z"));
+    expect(copy).toMatchObject({
+      customerId: "cust",
+      carrierId: "carrier",
+      weightLb: "12000",
+      pieces: "20",
+      notes: "Tarp needed",
+      equipment: "packaged_truck",
+      transportMode: "road",
+    });
+    expect([copy.driverId, copy.customerReference, copy.purchaseOrder, copy.quoteId]).toEqual([
+      "",
+      "",
+      "",
+      "",
+    ]);
+    expect(copy.stops.map((stop) => [stop.type, stop.locationId, stop.reference])).toEqual([
+      ["pickup", "dock-a", ""],
+      ["delivery", "dock-b", ""],
+    ]);
+  });
+
+  it("gives the windows the usual suggestion instead of the old dates", () => {
+    const copy = copyOfTransport(source, new Date("2030-01-01T00:00:00Z"));
+    expect(copy.stops[0]?.start).toBe("2030-01-02T08:00");
+    expect(copy.stops[1]?.start).toBe("2030-01-03T08:00");
+    expect(JSON.stringify(copy)).not.toContain("2029");
   });
 });

@@ -211,3 +211,30 @@ export function formFieldFor(apiPath: string): string {
     .replace(/^stops\.(\d+)\.windowStart$/, "stops.$1.start")
     .replace(/^stops\.(\d+)\.windowEnd$/, "stops.$1.end");
 }
+
+/**
+ * The form for a copy of an existing transport: who, what and where are kept (customer, carrier, load,
+ * freight code, notes, the places and their order); everything that belongs to one shipment is
+ * cleared (references, driver, appointment numbers). The windows get the usual suggestion again, so a
+ * person always sets the real times.
+ */
+export function copyOfTransport(
+  source: TransportFormValues,
+  now: Date = new Date(),
+): TransportFormValues {
+  const suggested = emptyTransportForm(now).stops;
+  return {
+    ...source,
+    driverId: "",
+    customerReference: "",
+    purchaseOrder: "",
+    quoteId: "",
+    stops: source.stops.map((stop, index) => ({
+      type: stop.type,
+      locationId: stop.locationId,
+      start: suggested[Math.min(index, 1)]?.start ?? "",
+      end: suggested[Math.min(index, 1)]?.end ?? "",
+      reference: "",
+    })),
+  };
+}

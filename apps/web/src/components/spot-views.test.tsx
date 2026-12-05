@@ -65,6 +65,7 @@ const detail: TenderDetail = {
       status: "submitted",
       source: "carrier_link",
       createdAt: "2030-12-01T10:00:00.000Z",
+      carrierRecord: { delivered: 10, withWindow: 10, onTime: 9 },
     },
     {
       id: "b2",
@@ -74,6 +75,7 @@ const detail: TenderDetail = {
       status: "submitted",
       source: "staff",
       createdAt: "2030-12-01T11:00:00.000Z",
+      carrierRecord: { delivered: 0, withWindow: 0, onTime: 0 },
     },
   ],
 };

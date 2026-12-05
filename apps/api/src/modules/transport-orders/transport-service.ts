@@ -2,6 +2,7 @@ import { ConflictException, NotFoundException } from "@nestjs/common";
 import { withTenant } from "@loadlane/db";
 import {
   alertConditions,
+  MISSING_PROOF_DAYS,
   canTransition,
   etaIsCurrent,
   nextTransportStatuses,
@@ -214,14 +215,23 @@ export class TransportService {
                 (SELECT window_end FROM stop WHERE transport_id = t.id AND sequence = 1) AS first_pickup_end,
                 (SELECT window_end FROM stop WHERE transport_id = t.id ORDER BY sequence DESC LIMIT 1) AS last_delivery_end,
                 p.recorded_at AS last_position_at,
-                e.eta_at, e.computed_at AS eta_computed_at
+                e.eta_at, e.computed_at AS eta_computed_at,
+                EXISTS (SELECT 1 FROM document d WHERE d.transport_id = t.id
+                          AND d.type = 'proof_of_delivery' AND d.deleted_at IS NULL) AS has_proof
          FROM transport t
          JOIN customer c ON c.id = t.customer_id
          LEFT JOIN carrier ca ON ca.id = t.carrier_id
          LEFT JOIN last_position p ON p.transport_id = t.id
          LEFT JOIN eta_estimate e ON e.transport_id = t.id
-         WHERE t.status NOT IN ('delivered', 'completed', 'cancelled')
+         WHERE t.status NOT IN ('completed', 'cancelled')
+           AND (t.status <> 'delivered' OR (
+                 NOT EXISTS (SELECT 1 FROM document d WHERE d.transport_id = t.id
+                               AND d.type = 'proof_of_delivery' AND d.deleted_at IS NULL)
+                 AND EXISTS (SELECT 1 FROM transport_event ev WHERE ev.transport_id = t.id
+                               AND ev.to_status = 'delivered'
+                               AND ev.occurred_at >= now() - make_interval(days => $1))))
          ORDER BY t.number DESC LIMIT 500`,
+        [MISSING_PROOF_DAYS],
       );
       const now = new Date();
       const items: TransportAlert[] = [];
@@ -241,6 +251,7 @@ export class TransportService {
             lastDeliveryEnd,
             lastPositionRecordedAt: position,
             estimatedArrival,
+            hasProofOfDelivery: row["has_proof"] === true,
           },
           now,
         );

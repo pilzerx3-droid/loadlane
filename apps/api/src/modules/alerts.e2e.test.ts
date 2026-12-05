@@ -1,12 +1,13 @@
 // End-to-end tests of the alert list: conditions come only from planned windows and received
 // positions, finished transports never appear, and organizations see only their own.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { MemoryObjectStorage } from "../platform/object-storage.ts";
 import { startTestApi, type TestApi } from "../testing/harness.ts";
 
 let api: TestApi;
 
 beforeAll(async () => {
-  api = await startTestApi();
+  api = await startTestApi({ storage: new MemoryObjectStorage() });
 });
 
 afterAll(async () => {
@@ -77,9 +78,75 @@ describe("GET /v1/transports/alerts", () => {
     }
 
     const items = await alerts(w.as);
-    expect(items.map((item) => item["id"])).toEqual([late]);
-    expect(items[0]?.["conditions"]).toEqual(["overdue_pickup", "overdue_delivery"]);
-    expect(items[0]).toMatchObject({ customerName: "Acme", carrierName: "Blue Line" });
+    // The delivered one has no proof of delivery yet, so only that paperwork alert remains for it.
+    expect(items.map((item) => item["id"])).toEqual([done, late]);
+    expect(items[0]?.["conditions"]).toEqual(["missing_proof"]);
+    expect(items[1]?.["conditions"]).toEqual(["overdue_pickup", "overdue_delivery"]);
+    expect(items[1]).toMatchObject({ customerName: "Acme", carrierName: "Blue Line" });
+  });
+
+  describe("missing proof of delivery", () => {
+    const PDF = Buffer.from("%PDF-1.7\n1 0 obj\n<<>>\nendobj\n%%EOF\n");
+    const upload = (as: { token: string; organizationId: string }, id: string, type: string) => {
+      const form = new FormData();
+      form.set("file", new Blob([new Uint8Array(PDF)], { type: "application/pdf" }), "doc.pdf");
+      form.set("type", type);
+      return fetch(`${api.baseUrl}/v1/transports/${id}/documents`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${as.token}`, "x-organization-id": as.organizationId },
+        body: form,
+      });
+    };
+    async function delivered(w: Awaited<ReturnType<typeof workspace>>) {
+      const id = await w.create("2099-01-01T10:00:00-06:00", "2099-01-02T12:00:00-06:00");
+      for (const status of ["planned", "assigned", "confirmed", "in_transit", "delivered"]) {
+        await api.call(`/v1/transports/${id}/status`, { ...w.as, json: { status } });
+      }
+      return id;
+    }
+
+    it("asks for the paperwork until a proof of delivery is attached, and again if it is removed", async () => {
+      const w = await workspace();
+      const id = await delivered(w);
+      expect((await alerts(w.as))[0]).toMatchObject({ id, conditions: ["missing_proof"] });
+
+      // A photo or a bill of lading is not a proof of delivery.
+      expect((await upload(w.as, id, "photo")).status).toBe(201);
+      expect((await upload(w.as, id, "bill_of_lading")).status).toBe(201);
+      expect(await alerts(w.as)).toHaveLength(1);
+
+      const pod = await body(await upload(w.as, id, "proof_of_delivery"));
+      expect(await alerts(w.as)).toEqual([]);
+
+      await api.call(`/v1/documents/${String(pod["id"])}`, { ...w.as, method: "DELETE" });
+      expect((await alerts(w.as))[0]).toMatchObject({ id, conditions: ["missing_proof"] });
+    });
+
+    it("stops asking 30 days after the delivery and never asks for completed or cancelled transports", async () => {
+      const w = await workspace();
+      // Events cannot be changed, so a delivery from 31 days ago is written as it would have been then.
+      const old = await w.create("2020-01-01T10:00:00-06:00", "2020-01-01T12:00:00-06:00");
+      await api.asOwner("UPDATE transport SET status = 'delivered' WHERE id = $1", [old]);
+      await api.asOwner(
+        `INSERT INTO transport_event (organization_id, transport_id, source, from_status, to_status, occurred_at)
+         VALUES ($1, $2, 'system', 'in_transit', 'delivered', now() - interval '31 days')`,
+        [w.organizationId, old],
+      );
+      expect(await alerts(w.as)).toEqual([]);
+
+      const done = await delivered(w);
+      await api.call(`/v1/transports/${done}/status`, { ...w.as, json: { status: "completed" } });
+      expect(await alerts(w.as)).toEqual([]);
+    });
+
+    it("counts in the overview summary and stays inside the organization", async () => {
+      const a = await workspace();
+      const b = await workspace();
+      await delivered(a);
+      const summary = await body(await api.call("/v1/transports/summary", a.as));
+      expect(summary["withAlerts"]).toBe(1);
+      expect(await alerts(b.as)).toEqual([]);
+    });
   });
 
   it("flags a transport on the road without a position, and no estimate appears", async () => {

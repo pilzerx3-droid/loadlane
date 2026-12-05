@@ -524,6 +524,32 @@ export class SpotService {
        WHERE b.tender_id = $1 ORDER BY b.price_cents ASC, b.created_at ASC, b.id`,
       [id],
     );
+    // Each bidding carrier's record with this shipper, from stored deliveries only: how many were
+    // delivered and how many of those no later than the end of the last delivery window.
+    const carrierIds = [...new Set(bids.rows.map((bid) => bid["carrier_id"] as string))];
+    const records = new Map<string, { delivered: number; withWindow: number; onTime: number }>();
+    if (carrierIds.length > 0) {
+      const found = await client.query<Row>(
+        `WITH d AS (SELECT e.transport_id, min(e.occurred_at) AS at
+                    FROM transport_event e WHERE e.to_status = 'delivered' GROUP BY e.transport_id),
+              x AS (SELECT t.carrier_id, d.at, w.window_end
+                    FROM d JOIN transport t ON t.id = d.transport_id AND t.carrier_id = ANY($1::uuid[])
+                    LEFT JOIN LATERAL (
+                      SELECT window_end FROM stop WHERE transport_id = d.transport_id ORDER BY sequence DESC LIMIT 1
+                    ) w ON true)
+         SELECT carrier_id, count(*)::int AS delivered, count(window_end)::int AS with_window,
+                count(*) FILTER (WHERE window_end IS NOT NULL AND at <= window_end)::int AS on_time
+         FROM x GROUP BY carrier_id`,
+        [carrierIds],
+      );
+      for (const record of found.rows) {
+        records.set(record["carrier_id"] as string, {
+          delivered: Number(record["delivered"]),
+          withWindow: Number(record["with_window"]),
+          onTime: Number(record["on_time"]),
+        });
+      }
+    }
     const awardedBy = row["awarded_by_user_id"] as string | null;
     const awardedAt = row["awarded_at"] as Date | null;
     return {
@@ -564,6 +590,11 @@ export class SpotService {
         status: bid["status"] as TenderDetail["bids"][number]["status"],
         source: bid["entered_by_user_id"] ? "staff" : "carrier_link",
         createdAt: (bid["created_at"] as Date).toISOString(),
+        carrierRecord: records.get(bid["carrier_id"] as string) ?? {
+          delivered: 0,
+          withWindow: 0,
+          onTime: 0,
+        },
       })),
     };
   }

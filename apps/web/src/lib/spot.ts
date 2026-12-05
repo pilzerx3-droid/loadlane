@@ -58,9 +58,28 @@ export const tenderDetailSchema = tenderSummarySchema.extend({
       status: z.enum(["submitted", "superseded", "withdrawn", "rejected", "awarded"]),
       source: z.enum(["carrier_link", "staff"]),
       createdAt: z.string(),
+      carrierRecord: z.object({
+        delivered: z.number(),
+        withWindow: z.number(),
+        onTime: z.number(),
+      }),
     }),
   ),
 });
+
+/**
+ * A carrier's record in words, from stored deliveries only: "9 of 10 on time", or that there is
+ * no history yet. Nothing is estimated and a carrier without history is not rated.
+ */
+export function recordText(record: {
+  delivered: number;
+  withWindow: number;
+  onTime: number;
+}): string {
+  if (record.delivered === 0) return "No deliveries for you yet";
+  if (record.withWindow === 0) return `${record.delivered} delivered`;
+  return `${record.onTime} of ${record.withWindow} on time`;
+}
 
 export const createdTenderSchema = tenderDetailSchema.extend({
   links: z.array(z.object({ carrierId: z.string(), token: z.string() })),

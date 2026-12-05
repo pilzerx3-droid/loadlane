@@ -10,6 +10,30 @@ const base: AlertInput = {
   lastPositionRecordedAt: null,
 };
 
+describe("missing proof of delivery", () => {
+  const delivered = { ...base, status: "delivered" as const, lastDeliveryEnd: at(-600) };
+
+  it("flags a delivered transport that has no proof of delivery", () => {
+    expect(alertConditions({ ...delivered, hasProofOfDelivery: false }, now)).toEqual([
+      "missing_proof",
+    ]);
+  });
+
+  it("does not flag it when the proof is attached or when nobody checked", () => {
+    expect(alertConditions({ ...delivered, hasProofOfDelivery: true }, now)).toEqual([]);
+    expect(alertConditions(delivered, now)).toEqual([]);
+  });
+
+  it("only concerns delivered transports: completed and cancelled ones stay quiet", () => {
+    for (const status of ["completed", "cancelled"] as const) {
+      expect(alertConditions({ ...delivered, status, hasProofOfDelivery: false }, now)).toEqual([]);
+    }
+    expect(
+      alertConditions({ ...base, status: "in_transit", hasProofOfDelivery: false }, now),
+    ).toEqual(["no_position"]);
+  });
+});
+
 describe("alertConditions", () => {
   it("has no alert for a transport that is on plan", () => {
     expect(alertConditions(base, now)).toEqual([]);
