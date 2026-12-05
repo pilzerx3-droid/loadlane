@@ -8,6 +8,13 @@ For a pitch or a short test with people outside the network. It is a temporary t
 - A stable public address: `https://<computer>.<tailnet>.ts.net`. It stays the same, which matters because the sign-in is bound to it.
 - The computer is on and awake while people use it. Docker, the API and the infrastructure run as usual.
 
+## One-time setup in the Tailscale admin console (account owner)
+
+1. DNS page: switch on **HTTPS Certificates** (needed for a `https://` address; `tailscale status --json` shows `CertDomains` empty until then).
+2. Funnel: allow it for your devices (Access controls, the `funnel` node attribute; the first `tailscale funnel` run prints a link that does this).
+
+This computer's public address in this setup: `https://gamingpc.tail7335db.ts.net`.
+
 ## Steps
 
 1. Start the stack: `pnpm infra:up`, then `pnpm api:start`.
