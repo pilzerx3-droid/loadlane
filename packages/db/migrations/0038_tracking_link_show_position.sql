@@ -1,0 +1,1 @@
+ALTER TABLE "tracking_link" ADD COLUMN "show_position" boolean DEFAULT false NOT NULL;

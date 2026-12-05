@@ -24,9 +24,63 @@ const tracking: PublicTracking = {
     { status: "in_transit", occurredAt: "2030-12-01T21:00:00.000Z" },
   ],
   documents: [],
+  positionShared: false,
+  position: null,
 };
 
 const TOKEN = "t".repeat(43);
+const NOW = new Date("2030-12-01T21:30:00.000Z");
+
+describe("the position on the customer page", () => {
+  const shared: PublicTracking = {
+    ...tracking,
+    positionShared: true,
+    position: {
+      latitude: 32.7767,
+      longitude: -96.797,
+      recordedAt: "2030-12-01T21:28:00.000Z",
+      accuracyM: 12,
+    },
+  };
+
+  it("shows the last position with the time the phone took it, never as a live view", () => {
+    const html = renderToStaticMarkup(
+      <PublicTrackingView tracking={shared} token={TOKEN} now={NOW} />,
+    );
+    expect(html).toContain("Where is your shipment?");
+    expect(html).toContain("Last position reported by the driver");
+    expect(html).toContain("3:28 PM"); // 21:28 UTC in the stop's time zone
+    expect(html).toContain("not a live view");
+    expect(html).not.toContain("Live vehicle positions are not shown");
+  });
+
+  it("marks an old position as outdated and says what that means", () => {
+    const old = {
+      ...shared,
+      position: { ...shared.position!, recordedAt: "2030-12-01T17:00:00.000Z" },
+    };
+    const html = renderToStaticMarkup(
+      <PublicTrackingView tracking={old} token={TOKEN} now={NOW} />,
+    );
+    expect(html).toContain("This position is old");
+    expect(html).toContain("probably not where the marker is now");
+  });
+
+  it("says that there is no position yet when the link allows it but none was shared", () => {
+    const html = renderToStaticMarkup(
+      <PublicTrackingView tracking={{ ...shared, position: null }} token={TOKEN} now={NOW} />,
+    );
+    expect(html).toContain("No position yet");
+  });
+
+  it("shows nothing about a position on a link that does not allow it", () => {
+    const html = renderToStaticMarkup(
+      <PublicTrackingView tracking={tracking} token={TOKEN} now={NOW} />,
+    );
+    expect(html).not.toContain("Where is your shipment?");
+    expect(html).toContain("Live vehicle positions are not shown");
+  });
+});
 
 describe("PublicTrackingView", () => {
   it("lists only the files that were released, each with its own download link", () => {

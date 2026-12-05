@@ -4,11 +4,11 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { cookieNames } from "../lib/cookies";
 import { getAuthDeps } from "../lib/deps";
+import { isEmailAddress } from "../lib/email-address";
 import { createTrackingLink, revokeTrackingLink } from "../lib/tracking-links";
 
 // Server actions for customer tracking links. The API checks permission and organization again.
 
-const EMAIL_PATTERN = /^[^s@]+@[^s@]+.[^s@]+$/;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface CreateTrackingState {
@@ -43,11 +43,12 @@ export async function createTrackingLinkAction(
   void _previous; // the shape useActionState requires; each click starts from scratch
   const typed = formData.get("emailTo");
   const emailTo = typeof typed === "string" ? typed.trim() : "";
-  if (emailTo && !EMAIL_PATTERN.test(emailTo)) return { message: "Enter a valid e-mail address." };
+  if (emailTo && !isEmailAddress(emailTo)) return { message: "Enter a valid e-mail address." };
   if (!UUID_PATTERN.test(transportId)) redirect("/transports");
   const { deps, sessionId } = await currentSession();
   const result = await createTrackingLink(sessionId, transportId, deps, fetch, {
     ...(emailTo ? { emailTo } : {}),
+    ...(formData.get("showPosition") === "on" ? { showPosition: true } : {}),
   });
   if (result.status === "signed_out") redirect("/");
   if (result.status === "created") {

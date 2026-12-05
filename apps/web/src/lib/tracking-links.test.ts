@@ -38,6 +38,7 @@ const link = {
   createdAt: "2030-11-30T00:00:00.000Z",
   revokedAt: null,
   createdBy: { id: "u", displayName: "Dana" },
+  showsPosition: false,
   token: "tracking-secret_123",
 };
 
@@ -113,6 +114,8 @@ describe("tracking links", () => {
             status: "planned",
             stops: [],
             history: [],
+            positionShared: false,
+            position: null,
             documents: [],
           }),
           { status: 200 },
@@ -158,5 +161,24 @@ describe("tracking links", () => {
       ok: false,
       reason: "unavailable",
     });
+  });
+});
+
+describe("showing the position on a link", () => {
+  it("asks for the position only when the box is ticked", async () => {
+    let sent: Record<string, unknown> = {};
+    const spy: typeof fetch = (_url, init) => {
+      sent = JSON.parse(typeof init?.body === "string" ? init.body : "{}") as Record<
+        string,
+        unknown
+      >;
+      return Promise.resolve(
+        new Response(JSON.stringify({ ...link, showsPosition: true }), { status: 201 }),
+      );
+    };
+    await createTrackingLink("s1", "t", deps, spy, { showPosition: true });
+    expect(sent).toEqual({ showPosition: true });
+    await createTrackingLink("s1", "t", deps, spy, {});
+    expect(sent).toEqual({});
   });
 });

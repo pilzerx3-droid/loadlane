@@ -30,6 +30,7 @@ const summarySchema = z.object({
   createdAt: z.iso.datetime(),
   revokedAt: z.iso.datetime().nullable(),
   createdBy: z.object({ id: z.uuid(), displayName: z.string() }),
+  showsPosition: z.boolean().describe("Whether this link also shows the last shared position"),
 });
 const mailOutcomeSchema = z.object({
   status: z.enum(["sent", "failed"]),
@@ -46,6 +47,12 @@ const createBodySchema = z.object({
   expiresInDays: z.number().int().min(1).max(MAX_TRACKING_DAYS).optional(),
   /** Send the link to this address. The link is created either way; the response says whether the mail went out. */
   emailTo: z.email().max(254).optional(),
+  showPosition: z
+    .boolean()
+    .optional()
+    .describe(
+      "Also show the last position the driver shared, with its time, on this link's page. Only while the transport is on the road and only for a driver whose consent text says the customer can see it.",
+    ),
 });
 const viewSchema = z.object({
   reference: z.string(),
@@ -64,6 +71,15 @@ const viewSchema = z.object({
     }),
   ),
   history: z.array(z.object({ status: z.string(), occurredAt: z.iso.datetime() })),
+  positionShared: z.boolean(),
+  position: z
+    .object({
+      latitude: z.number(),
+      longitude: z.number(),
+      recordedAt: z.iso.datetime(),
+      accuracyM: z.number().nullable(),
+    })
+    .nullable(),
   documents: z.array(
     z.object({
       id: z.uuid(),
@@ -121,7 +137,12 @@ export class TrackingController {
   ): Promise<CreatedTrackingLink & { mail?: MailOutcome }> {
     const context = contextOf(request);
     if (body.emailTo) this.mail.assertConfigured(); // fail before a link exists that nobody can receive
-    const link = await this.service.create(context, id, body.expiresInDays);
+    const link = await this.service.create(
+      context,
+      id,
+      body.expiresInDays,
+      body.showPosition === true,
+    );
     if (!body.emailTo) return link;
     const content = trackingLinkMail({
       senderName: await this.mail.senderName(context),
@@ -157,7 +178,7 @@ export class TrackingController {
   })
   @ApiRoute({
     summary:
-      "The customer's view of one transport: status, planned windows and status history. Never a driver position.",
+      "The customer's view of one transport: status, planned windows and status history. The last driver position only when staff switched it on for this link, the transport is on the road and the driver agreed to a text that says so; always with its time.",
     response: viewSchema,
   })
   view(@Headers("x-tracking-token") token: unknown): Promise<PublicTrackingView> {

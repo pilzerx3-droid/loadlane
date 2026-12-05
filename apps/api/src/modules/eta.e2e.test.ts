@@ -1,6 +1,7 @@
 // End-to-end tests of the estimated arrival (ADR 0021) with an in-memory routing provider (MOCK: not
 // a real route): when an estimate is made and when it is refused, what it states about itself, the
 // refresh limit, the late-arrival alert, and permissions and isolation.
+import { CONSENT_TEXT_VERSION } from "@loadlane/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { MemoryRoutingProvider } from "../platform/geo-providers.ts";
 import { startTestApi, type TestApi } from "../testing/harness.ts";
@@ -86,7 +87,7 @@ async function scenario(
       headers: { "x-driver-token": String(link["token"]), "content-type": "application/json" },
       body: JSON.stringify(json),
     });
-  await asDriver("consent", { textVersion: 2 });
+  await asDriver("consent", { textVersion: CONSENT_TEXT_VERSION });
   const report = (recordedAt = new Date().toISOString()) =>
     asDriver("position", { latitude: 32.78, longitude: -96.8, accuracyM: 10, recordedAt });
   const eta = async () => body(await target.call(`/v1/transports/${transportId}/eta`, as));

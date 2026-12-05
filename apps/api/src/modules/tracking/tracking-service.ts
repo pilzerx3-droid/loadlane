@@ -1,5 +1,6 @@
 import { ConflictException, GoneException, NotFoundException } from "@nestjs/common";
 import { withTenant } from "@loadlane/db";
+import { CUSTOMER_POSITION_CONSENT_VERSION } from "@loadlane/shared";
 import type pg from "pg";
 import { hashCapabilityToken, newCapabilityToken } from "../../platform/capability-token.ts";
 import { ValidationFailedError } from "../../platform/validation.ts";
@@ -23,6 +24,8 @@ export interface TrackingLinkSummary {
   createdAt: string;
   revokedAt: string | null;
   createdBy: { id: string; displayName: string };
+  /** Whether this link also shows the last position the driver shared. */
+  showsPosition: boolean;
 }
 
 export interface CreatedTrackingLink extends TrackingLinkSummary {
@@ -47,6 +50,19 @@ export interface PublicTrackingView {
     timezone: string;
   }[];
   history: { status: string; occurredAt: string }[];
+  /** True when staff switched the position on for this link (it may still be empty). */
+  positionShared: boolean;
+  /**
+   * The last position the driver shared, with the time the phone took it. Present only when the link
+   * allows it, the transport is on the road and the driver agreed to a consent text that says the
+   * customer can see it. The page marks it stale when it is old; nothing is estimated.
+   */
+  position: {
+    latitude: number;
+    longitude: number;
+    recordedAt: string;
+    accuracyM: number | null;
+  } | null;
   /** Only files staff released to the customer, one by one. Never the others. */
   documents: {
     id: string;
@@ -59,6 +75,9 @@ export interface PublicTrackingView {
 }
 
 type Row = Record<string, unknown>;
+
+/** Statuses in which a shared position is shown to a customer: while the truck is on the job. */
+const ON_THE_ROAD = ["loading", "in_transit", "at_destination", "unloading"];
 
 function summaryOf(row: Row): TrackingLinkSummary {
   const expiresAt = row["expires_at"] as Date;
@@ -74,10 +93,11 @@ function summaryOf(row: Row): TrackingLinkSummary {
       id: row["created_by_user_id"] as string,
       displayName: row["display_name"] as string,
     },
+    showsPosition: row["show_position"] === true,
   };
 }
 
-const SELECT = `SELECT l.id, l.transport_id, l.expires_at, l.revoked_at, l.created_at, l.created_by_user_id, u.display_name
+const SELECT = `SELECT l.id, l.transport_id, l.expires_at, l.revoked_at, l.created_at, l.created_by_user_id, l.show_position, u.display_name
   FROM tracking_link l JOIN app_user u ON u.id = l.created_by_user_id`;
 
 /** Customer tracking links (ADR 0017): staff side (create, list, revoke) and the public view. */
@@ -88,6 +108,7 @@ export class TrackingService {
     context: TrackingContext,
     transportId: string,
     expiresInDays: number | undefined,
+    showPosition = false,
   ): Promise<CreatedTrackingLink> {
     const days = expiresInDays ?? DEFAULT_TRACKING_DAYS;
     if (!Number.isInteger(days) || days < 1 || days > MAX_TRACKING_DAYS) {
@@ -115,9 +136,16 @@ export class TrackingService {
         });
       }
       const inserted = await client.query<Row>(
-        `INSERT INTO tracking_link (organization_id, transport_id, token_hash, expires_at, created_by_user_id)
-         VALUES ($1, $2, $3, now() + make_interval(days => $4), $5) RETURNING id`,
-        [context.organizationId, transportId, hashCapabilityToken(token), days, context.userId],
+        `INSERT INTO tracking_link (organization_id, transport_id, token_hash, expires_at, created_by_user_id, show_position)
+         VALUES ($1, $2, $3, now() + make_interval(days => $4), $5, $6) RETURNING id`,
+        [
+          context.organizationId,
+          transportId,
+          hashCapabilityToken(token),
+          days,
+          context.userId,
+          showPosition,
+        ],
       );
       const id = (inserted.rows[0] as Row)["id"] as string;
       const rows = await client.query<Row>(`${SELECT} WHERE l.id = $1`, [id]);
@@ -125,6 +153,7 @@ export class TrackingService {
       await this.audit(client, context, "tracking_link.created", id, {
         transportId,
         expiresAt: summary.expiresAt,
+        showPosition,
       });
       const number = Number(transport.rows[0]?.["number"]);
       return { ...summary, token, reference: `LL-${String(number).padStart(6, "0")}` };
@@ -167,7 +196,7 @@ export class TrackingService {
       { trackingTokenHash: hashCapabilityToken(token) },
       async ({ client }) => {
         const result = await client.query<Row>(
-          "SELECT organization_id, transport_id, expires_at <= now() AS expired, revoked_at FROM tracking_link",
+          "SELECT organization_id, transport_id, show_position, expires_at <= now() AS expired, revoked_at FROM tracking_link",
         );
         return result.rows[0];
       },
@@ -182,6 +211,7 @@ export class TrackingService {
     }
     const organizationId = link["organization_id"] as string;
     const transportId = link["transport_id"] as string;
+    const showPosition = link["show_position"] === true;
     return withTenant(this.pool, { organizationId }, async ({ client }) => {
       const transport = await client.query<Row>(
         "SELECT number, status, customer_reference FROM transport WHERE id = $1",
@@ -206,6 +236,30 @@ export class TrackingService {
          ORDER BY shared_with_customer_at DESC, id DESC`,
         [transportId],
       );
+      const status = row["status"] as string;
+      let position: PublicTrackingView["position"] = null;
+      if (showPosition && ON_THE_ROAD.includes(status)) {
+        // Only a position whose driver agreed to a text that tells them the customer can see it.
+        const found = await client.query<Row>(
+          `SELECT p.latitude, p.longitude, p.recorded_at, p.accuracy_m
+           FROM last_position p
+           WHERE p.transport_id = $1
+             AND EXISTS (
+               SELECT 1 FROM driver_link dl
+               JOIN driver_consent dc ON dc.driver_link_id = dl.id AND dc.organization_id = dl.organization_id
+               WHERE dl.transport_id = p.transport_id AND dc.withdrawn_at IS NULL AND dc.text_version >= $2)`,
+          [transportId, CUSTOMER_POSITION_CONSENT_VERSION],
+        );
+        const fix = found.rows[0];
+        if (fix) {
+          position = {
+            latitude: Number(fix["latitude"]),
+            longitude: Number(fix["longitude"]),
+            recordedAt: (fix["recorded_at"] as Date).toISOString(),
+            accuracyM: fix["accuracy_m"] === null ? null : Number(fix["accuracy_m"]),
+          };
+        }
+      }
       return {
         reference: `LL-${String(Number(row["number"])).padStart(6, "0")}`,
         customerReference: row["customer_reference"] as string | null,
@@ -220,6 +274,8 @@ export class TrackingService {
           windowEnd: (stop["window_end"] as Date).toISOString(),
           timezone: stop["timezone"] as string,
         })),
+        positionShared: showPosition,
+        position,
         history: events.rows.map((event) => ({
           status: event["to_status"] as string,
           occurredAt: (event["occurred_at"] as Date).toISOString(),

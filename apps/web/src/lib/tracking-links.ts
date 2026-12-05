@@ -10,6 +10,7 @@ const summarySchema = z.object({
   createdAt: z.string(),
   revokedAt: z.string().nullable(),
   createdBy: z.object({ id: z.string(), displayName: z.string() }),
+  showsPosition: z.boolean(),
 });
 
 export const trackingLinkListSchema = z.object({ items: z.array(summarySchema) });
@@ -38,6 +39,15 @@ export const publicTrackingSchema = z.object({
     }),
   ),
   history: z.array(z.object({ status: z.string(), occurredAt: z.string() })),
+  positionShared: z.boolean(),
+  position: z
+    .object({
+      latitude: z.number(),
+      longitude: z.number(),
+      recordedAt: z.string(),
+      accuracyM: z.number().nullable(),
+    })
+    .nullable(),
   documents: z.array(
     z.object({
       id: z.string(),
@@ -67,7 +77,7 @@ export async function createTrackingLink(
   transportId: string,
   deps: AuthDeps,
   fetchFn: typeof fetch = fetch,
-  options: { emailTo?: string } = {},
+  options: { emailTo?: string; showPosition?: boolean } = {},
 ): Promise<CreateTrackingResult> {
   const session = await loadSession(sessionId, deps);
   if (!sessionId || !session) return { status: "signed_out" };
@@ -78,7 +88,10 @@ export async function createTrackingLink(
     accessToken: session.accessToken,
     organizationId,
     path: `/v1/transports/${transportId}/tracking-links`,
-    json: options.emailTo ? { emailTo: options.emailTo } : {},
+    json: {
+      ...(options.emailTo ? { emailTo: options.emailTo } : {}),
+      ...(options.showPosition ? { showPosition: true } : {}),
+    },
     schema: createdTrackingLinkSchema,
     fetchFn,
   });

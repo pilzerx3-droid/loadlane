@@ -8,10 +8,12 @@ import { mapConfig } from "./lib/map-config";
  */
 export function proxy(request: NextRequest): NextResponse {
   const nonce = newNonce();
-  // Only the map page may contact a tile server.
+  // Only the pages that draw a map may contact a tile server: the map, the detention board and the
+  // customer tracking page (which draws one marker, when the sender switched the position on).
   const mapOrigins =
     request.nextUrl.pathname.startsWith("/map") ||
-    request.nextUrl.pathname.startsWith("/detention/board")
+    request.nextUrl.pathname.startsWith("/detention/board") ||
+    request.nextUrl.pathname.startsWith("/t/")
       ? mapConfig(process.env).origins
       : [];
   const csp = buildCsp(nonce, process.env.NODE_ENV !== "production", mapOrigins);

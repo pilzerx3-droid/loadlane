@@ -20,6 +20,7 @@ This computer's public address in this setup: `https://gamingpc.tail7335db.ts.ne
 1. Start the stack: `pnpm infra:up`, then `pnpm api:start`.
 2. Find the public address: `tailscale funnel status` after step 4, or the machine name in the Tailscale console.
 3. Register it at ZITADEL (the identity provider, a setting only you can change): add `<address>/auth/callback` as a redirect address and `<address>/` as a post-logout address on the web application of the project.
+   3b. Start the API with the same public address as `APP_URL` (so the links inside e-mails point there and not to localhost), for example in PowerShell: `$env:APP_URL = "https://<computer>.<tailnet>.ts.net"; pnpm api:start`. Without it, e-mailed links would say `localhost`.
 4. Start the production build of the web app with that address: `pnpm web:public https://<computer>.<tailnet>.ts.net`. (It replaces `web:dev` and `web:lan`: stop those first, they use the same port.)
 5. Open the tunnel: `tailscale funnel --bg 3000`.
 6. Open the address in a private browser window and sign in once yourself before the demo.

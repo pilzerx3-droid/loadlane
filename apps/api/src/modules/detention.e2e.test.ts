@@ -1,5 +1,6 @@
 // End-to-end tests of Loadlane Detention (ADR 0026): the module switch, the driver's buttons and
 // geofence, dispatcher corrections, the board and key figures, terms, claims and isolation.
+import { CONSENT_TEXT_VERSION } from "@loadlane/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { MemoryMailProvider } from "../platform/mail.ts";
 import { MemoryObjectStorage } from "../platform/object-storage.ts";
@@ -336,7 +337,7 @@ describe("the driver's side", () => {
     expect(geofence.status).toBe(403);
     expect((await body(geofence))["code"]).toBe("consent_required");
 
-    await driver(s.token, "consent", { textVersion: 2 });
+    await driver(s.token, "consent", { textVersion: CONSENT_TEXT_VERSION });
     const ok = await driver(s.token, "detention/events", {
       stopId: s.deliveryStopId,
       type: "arrived",
@@ -354,7 +355,7 @@ describe("the driver's side", () => {
 
   it("accepts geofence arrival only inside and departure only outside the fence", async () => {
     const s = await scenario();
-    await driver(s.token, "consent", { textVersion: 2 });
+    await driver(s.token, "consent", { textVersion: CONSENT_TEXT_VERSION });
     const post = (type: string, latitude: number) =>
       driver(s.token, "detention/events", {
         stopId: s.pickupStopId,
@@ -805,7 +806,7 @@ describe("evidence and tamper evidence (ADR 0028)", () => {
 
   it("grades a tap far from the time it states as weak, and a prompt report with a fitting position higher", async () => {
     const s = await scenario();
-    await driver(s.token, "consent", { textVersion: 2 });
+    await driver(s.token, "consent", { textVersion: CONSENT_TEXT_VERSION });
     // pressed now, but states it happened three hours ago: the time rests on the device's word
     await press(s, "arrived", ago(3));
     const backdated = await stopOf(s);
@@ -814,7 +815,7 @@ describe("evidence and tamper evidence (ADR 0028)", () => {
     expect(reasons).toContain("rests on the device clock");
 
     const t = await scenario();
-    await driver(t.token, "consent", { textVersion: 2 });
+    await driver(t.token, "consent", { textVersion: CONSENT_TEXT_VERSION });
     const inside = await driver(t.token, "detention/events", {
       stopId: t.pickupStopId,
       type: "arrived",
@@ -876,7 +877,7 @@ describe("the truck's own unit as evidence (ADR 0029)", () => {
     return String((await body(created))["id"]);
   }
   const arriveAtFacility = async (s: Scenario) => {
-    await driver(s.token, "consent", { textVersion: 2 });
+    await driver(s.token, "consent", { textVersion: CONSENT_TEXT_VERSION });
     const response = await driver(s.token, "detention/events", {
       stopId: s.pickupStopId,
       type: "arrived",

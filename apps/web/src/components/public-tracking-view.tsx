@@ -1,26 +1,42 @@
 import {
+  FRESHNESS_LABELS,
   TRANSPORT_STATUS_LABELS,
+  describeAge,
   formatInZone,
   formatWindow,
   isTransportStatus,
+  positionAgeMs,
+  positionFreshness,
 } from "@loadlane/shared";
 import { Download } from "lucide-react";
 import { documentTypeLabel, formatBytes } from "../lib/documents";
 import type { PublicTracking } from "../lib/tracking-links";
+import { PublicPositionMap } from "./public-position-map";
 
 function label(status: string): string {
   return isTransportStatus(status) ? TRANSPORT_STATUS_LABELS[status] : status;
 }
 
-/** What a customer sees: status, planned windows and history. No prices, no carrier, no position. */
+/**
+ * What a customer sees: status, planned windows and history, the files released to them and, only when
+ * the sender switched it on for this link, the last position the driver shared with its time. No
+ * prices, no carrier, no driver name.
+ */
 export function PublicTrackingView({
   tracking,
   token,
+  mapStyleUrl,
+  now = new Date(),
 }: {
   tracking: PublicTracking;
   token: string;
+  /** The map style for the position; without it the position is given in words only. */
+  mapStyleUrl?: string | undefined;
+  now?: Date;
 }) {
   const zone = tracking.stops[0]?.timezone ?? "UTC";
+  const position = tracking.position;
+  const freshness = position ? positionFreshness(position.recordedAt, now) : undefined;
   return (
     <div className="space-y-6">
       <div>
@@ -35,6 +51,46 @@ export function PublicTrackingView({
           {label(tracking.status)}
         </p>
       </div>
+
+      {tracking.positionShared ? (
+        <section aria-label="Position" className="space-y-3">
+          <h2 className="text-lg font-semibold">Where is your shipment?</h2>
+          {position && freshness ? (
+            <>
+              <p className="flex flex-wrap items-center gap-2 text-sm">
+                <span className="rounded-control border border-border px-2 py-0.5 text-xs font-semibold">
+                  {FRESHNESS_LABELS[freshness]}
+                </span>
+                <span>
+                  Last position reported by the driver&apos;s phone at{" "}
+                  {formatInZone(position.recordedAt, zone)} (
+                  {describeAge(positionAgeMs(position.recordedAt, now))})
+                </span>
+              </p>
+              {freshness === "stale" ? (
+                <p className="text-sm text-muted-foreground">
+                  This position is old. The driver may have closed the page or lost the connection,
+                  so the truck is probably not where the marker is now.
+                </p>
+              ) : null}
+              {mapStyleUrl ? (
+                <PublicPositionMap
+                  latitude={position.latitude}
+                  longitude={position.longitude}
+                  freshness={freshness}
+                  label={`Last reported position of the shipment, ${FRESHNESS_LABELS[freshness]}`}
+                  styleUrl={mapStyleUrl}
+                />
+              ) : null}
+            </>
+          ) : (
+            <p className="rounded-control border border-border p-3 text-sm text-muted-foreground">
+              No position yet. It appears here while the truck is on the road and the driver is
+              sharing it.
+            </p>
+          )}
+        </section>
+      ) : null}
 
       {tracking.documents.length > 0 ? (
         <section
@@ -95,7 +151,9 @@ export function PublicTrackingView({
       </section>
 
       <p className="text-xs text-muted-foreground">
-        This page shows planned times and reported statuses. Live vehicle positions are not shown.
+        {tracking.positionShared
+          ? "The position comes from the driver’s phone while the driver is sharing it. It can be delayed or missing, and it is the last position reported, not a live view. Planned times and statuses are reported by the sender and the driver."
+          : "This page shows planned times and reported statuses. Live vehicle positions are not shown."}
       </p>
     </div>
   );

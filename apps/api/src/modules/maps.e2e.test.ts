@@ -1,6 +1,7 @@
 // End-to-end tests of location coordinates and the map data (ADR 0021) with an in-memory geocoder
 // (MOCK: no real address lookup): storing, refusing weak matches, permissions, isolation, and what the
 // map shows (only open transports, only real positions, with their age).
+import { CONSENT_TEXT_VERSION } from "@loadlane/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { MemoryGeocodingProvider } from "../platform/geo-providers.ts";
 import { startTestApi, type TestApi } from "../testing/harness.ts";
@@ -215,7 +216,7 @@ describe("map data", () => {
         headers: { "x-driver-token": String(link["token"]), "content-type": "application/json" },
         body: JSON.stringify(json),
       });
-    expect((await asDriver("consent", { textVersion: 2 })).ok).toBe(true);
+    expect((await asDriver("consent", { textVersion: CONSENT_TEXT_VERSION })).ok).toBe(true);
     const recordedAt = new Date(Date.now() - 2 * 3_600_000).toISOString();
     expect(
       (await asDriver("position", { latitude: 31.5, longitude: -97.1, accuracyM: 20, recordedAt }))

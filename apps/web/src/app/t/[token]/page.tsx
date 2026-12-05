@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Notice } from "../../../components/notices";
 import { PublicTrackingView } from "../../../components/public-tracking-view";
 import { getAuthDeps } from "../../../lib/deps";
+import { mapConfig } from "../../../lib/map-config";
 import { fetchPublicTracking } from "../../../lib/tracking-links";
 
 // The customer tracking page: public, no sign-in. The token in the address is the credential, so
@@ -25,7 +26,11 @@ export default async function TrackingPage({ params }: { params: Promise<{ token
   return (
     <main className="mx-auto w-full max-w-lg px-4 py-8">
       {result.ok ? (
-        <PublicTrackingView tracking={result.data} token={token} />
+        <PublicTrackingView
+          tracking={result.data}
+          token={token}
+          mapStyleUrl={result.data.position ? mapConfig(process.env).styleUrl : undefined}
+        />
       ) : (
         <Notice>{MESSAGES[result.reason]}</Notice>
       )}

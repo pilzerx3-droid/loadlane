@@ -381,6 +381,15 @@ export async function TransportDetailPage({ id, problem }: { id: string; problem
     trackingLinkListSchema,
   );
   const eta = await call(viewer, `/v1/transports/${id}/eta`, etaSchema);
+  // The customer's contact address becomes the default recipient of the tracking link, so the link
+  // goes out by e-mail as soon as it is created.
+  const customerContact = viewer.active.permissions.includes("customer:read")
+    ? await call(
+        viewer,
+        `/v1/customers/${encodeURIComponent(transport.customer.id)}`,
+        z.looseObject({ contactEmail: z.string().nullable() }),
+      )
+    : undefined;
   const detentionStops =
     detentionEnabled(viewer) && viewer.active.permissions.includes("detention:read")
       ? await callDetention(viewer, `/v1/detention/transports/${id}`, transportStopsSchema)
@@ -510,6 +519,7 @@ export async function TransportDetailPage({ id, problem }: { id: string; problem
                 links={trackingLinks.data.items}
                 canManage={canManage}
                 timeZone={timeZone}
+                customerEmail={customerContact?.ok ? customerContact.data.contactEmail : null}
               />
             </div>
           ) : (

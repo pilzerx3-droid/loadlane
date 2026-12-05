@@ -12,17 +12,23 @@ import { Notice } from "./notices";
 
 const STATE_LABELS = { active: "Active", expired: "Expired", revoked: "Revoked" } as const;
 
-/** Customer tracking links: a status page for the shipper's customer. It never shows a driver position. */
+/**
+ * Customer tracking links: a status page for the shipper's customer. Each link can also show the last
+ * position the driver shared (with its time), if the sender switches that on for the link.
+ */
 export function TrackingLinksCard({
   transportId,
   links,
   canManage,
   timeZone,
+  customerEmail,
 }: {
   transportId: string;
   links: TrackingLinkItem[];
   canManage: boolean;
   timeZone: string;
+  /** The customer's contact address, offered as the recipient so the link goes out by e-mail at once. */
+  customerEmail?: string | null;
 }) {
   const [state, action, pending] = useActionState(
     createTrackingLinkAction.bind(null, transportId),
@@ -42,8 +48,9 @@ export function TrackingLinksCard({
         <CardTitle>Customer tracking link</CardTitle>
       </CardHeader>
       <p className="mb-3 text-sm text-muted-foreground">
-        Your customer sees the status, planned windows and status history without an account. No
-        prices, carrier, driver or position are shown.
+        Your customer sees the status, planned windows and status history without an account, and
+        the files you share with them. Never prices, carrier or driver name. You choose for each
+        link whether it also shows where the truck was last reported.
       </p>
       {links.length === 0 ? (
         <p className="text-sm text-muted-foreground">No tracking link created yet.</p>
@@ -57,6 +64,7 @@ export function TrackingLinksCard({
                   {link.state === "active"
                     ? ` · until ${format.format(new Date(link.expiresAt))}`
                     : ""}
+                  {link.showsPosition ? " · shows the last position" : " · status only"}
                 </p>
                 <p className="text-muted-foreground">
                   Created {format.format(new Date(link.createdAt))} by {link.createdBy.displayName}
@@ -101,12 +109,25 @@ export function TrackingLinksCard({
               />
             </div>
           ) : null}
+          <label className="flex items-start gap-2 text-sm">
+            <input type="checkbox" name="showPosition" defaultChecked className="mt-0.5" />
+            <span>
+              Show the last reported position of the truck on this link, with its time. It appears
+              only while the truck is on the road and only for a driver who agreed to the current
+              consent text.
+            </span>
+          </label>
           <label className="block text-sm">
-            <span className="text-muted-foreground">E-mail the link to (optional)</span>
+            <span className="text-muted-foreground">
+              {customerEmail
+                ? "E-mailed to the customer's contact address (change or clear it to send nothing)"
+                : "E-mail the link to (optional)"}
+            </span>
             <input
               name="emailTo"
               type="email"
               autoComplete="off"
+              defaultValue={customerEmail ?? ""}
               placeholder="customer@example.com"
               className="mt-1 w-full max-w-sm rounded-control border border-border bg-card px-3 py-2 text-sm"
             />

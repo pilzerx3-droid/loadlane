@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  boolean,
   check,
   foreignKey,
   index,
@@ -27,6 +28,12 @@ export const trackingLink = pgTable(
     transportId: uuid("transport_id").notNull(),
     tokenHash: text("token_hash").notNull(),
     expiresAt: timestamp("expires_at", { withTimezone: true, mode: "date" }).notNull(),
+    /**
+     * Whether this link also shows the last position the driver shared (with its time). Chosen by staff
+     * for each link; off unless asked for. Even then the page shows it only while the transport is on
+     * the road and the driver's consent covers it (ADR 0017, addendum).
+     */
+    showPosition: boolean("show_position").notNull().default(false),
     revokedAt: timestamp("revoked_at", { withTimezone: true, mode: "date" }),
     revokedByUserId: uuid("revoked_by_user_id").references(() => appUser.id),
     createdByUserId: uuid("created_by_user_id")

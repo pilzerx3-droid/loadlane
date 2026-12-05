@@ -109,16 +109,19 @@ describe("customer tracking links", () => {
     }
   });
 
-  it("never shows a driver position, even when one was shared", async () => {
+  it("shows no driver position on a link that was not switched on for it, even when one was shared", async () => {
     const w = await workspace();
     await api.asOwner(
       "INSERT INTO last_position (organization_id, transport_id, recorded_at, received_at, latitude, longitude) VALUES ($1, $2, now(), now(), 32.1, -96.1)",
       [w.organizationId, w.transportId],
     );
     const created = await body(await w.create());
-    const page = JSON.stringify(await body(await view(String(created["token"]))));
-    expect(page).not.toContain("32.1");
-    expect(page).not.toContain("position");
+    const shown = await body(await view(String(created["token"])));
+    expect(shown["positionShared"]).toBe(false);
+    expect(shown["position"]).toBeNull();
+    expect(JSON.stringify(shown)).not.toContain("32.1");
+    // The position stays out of the link's own record too: only the choice is stored on it.
+    expect(JSON.stringify(created)).not.toContain("latitude");
   });
 
   it("stores only a hash and shows the token once", async () => {

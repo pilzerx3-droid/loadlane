@@ -13,3 +13,14 @@ Status: Accepted (Phase 4).
 
 - Customers get a useful status page without a position, which Loadlane would otherwise have to guess.
 - Map and live position for customers are blocked on consent wording, not on engineering.
+
+## Addendum (2026-12-05): the last position on the customer page, by the sender's choice
+
+The product owner asked for it, so decision 3 changes under these rules:
+
+- **Opt-in per link.** `tracking_link.show_position` (default false). Staff tick "Show the last reported position" when they create the link; the box is ticked by default in the form, the API default is off.
+- **Only with a covering consent.** The consent text is version 3 and says that the company may show the driver's last position, with its time, to its customer while the transport is on the road (`CONSENT_COPY`, `CUSTOMER_POSITION_CONSENT_VERSION`). A position is returned only when an active consent of version 3 or later exists for a Driver Link of that transport. Consents given to version 1 or 2 do not count; those drivers see the new text the next time they open their link and agree again.
+- **Only while it is relevant.** Statuses loading, in transit, at destination and unloading. Before pickup and after delivery the page shows no position.
+- **Always with its time.** The page shows when the phone took the position and how old it is, marks an old one as outdated and says that it is the last position reported, not a live view (CLAUDE.md rule 5). Nothing is estimated and no route is drawn.
+- **No identity.** No driver name, carrier or customer data leaves the API with it. The tracking page may contact the map tile server (CSP for `/t/`).
+- **Still open (product owner, legal):** the wording of consent version 3 and the retention period are not reviewed by counsel; until then the page is for demos and tests with test data.

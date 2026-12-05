@@ -1,5 +1,6 @@
 // End-to-end tests of what a driver can do through a Driver Link: token handling, the consent gate
 // for positions, status reports, stale and future readings, closed transports and isolation.
+import { CONSENT_TEXT_VERSION } from "@loadlane/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { MemoryObjectStorage } from "../platform/object-storage.ts";
 import { startTestApi, type TestApi } from "../testing/harness.ts";
@@ -88,7 +89,7 @@ function driver(token: string, path: string, json?: unknown) {
   });
 }
 
-const agree = { textVersion: 2 };
+const agree = { textVersion: CONSENT_TEXT_VERSION };
 const reading = (overrides: Json = {}) => ({
   latitude: 32.78,
   longitude: -96.8,
