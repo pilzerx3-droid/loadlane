@@ -26,6 +26,8 @@
     "web:dev": "pnpm --filter @loadlane/web run dev",
     "web:lan": "node scripts/web-lan.ts",
     "web:public": "node scripts/web-public.ts",
+    "mail:gmail": "node scripts/gmail-setup.ts",
+    "mail:test": "node scripts/mail-test.ts",
     "mobile:install": "npm --prefix apps/mobile install",
     "mobile:start": "node scripts/mobile-start.ts",
     "mobile:test": "npm --prefix apps/mobile test",
