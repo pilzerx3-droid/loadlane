@@ -25,6 +25,7 @@
     "demo:detention": "pnpm --filter @loadlane/api run build && pnpm --filter @loadlane/api run demo:detention --",
     "web:dev": "pnpm --filter @loadlane/web run dev",
     "web:lan": "node scripts/web-lan.ts",
+    "web:public": "node scripts/web-public.ts",
     "mobile:install": "npm --prefix apps/mobile install",
     "mobile:start": "node scripts/mobile-start.ts",
     "mobile:test": "npm --prefix apps/mobile test",
